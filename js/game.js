@@ -160,18 +160,18 @@ async function over(w) {
   (mode === 'local' || mine ? play.win : w === 'draw' ? play.crack : play.lose)();
   await sleep(1500); if (id === game && !$('#end').open && !$('#setup').open) { if (mode === 'online') { const f = document.activeElement; $('#end').show(); (f?.id === 'say' ? f : $('#end')).focus({ preventScroll: true }); } else openCard('#end'); if (party) { confetti(); champ(w); } }   /* online it leaves the chat within reach */
 }
-/* the winner hops for joy: crouch, jump with flippers up, land with a squash, a short rest, again */
+/* the winner gives a small happy hop now and then */
 function champ(team) {
-  const cv = $('#champ'), c = cv.getContext('2d'), S = 76, FLOOR = 300, t0 = performance.now(); cv.width = 320; cv.height = 324;
+  const cv = $('#champ'), c = cv.getContext('2d'), S = 76, FLOOR = 262, t0 = performance.now(); cv.width = 320; cv.height = 280;
   const still = matchMedia('(prefers-reduced-motion:reduce)').matches, mine = champ.run = {};
   const ease = x => x * x * (3 - 2 * x), bump = x => x <= 0 || x >= 1 ? 0 : 4 * x * (1 - x);
   const frame = now => {
     if (champ.run !== mine || !$('#end').open) return;
-    const t = still ? 0 : Math.max(0, now - t0) / 1000 % 1.15, air = bump((t - 0.16) / 0.46);
-    const squash = 0.1 * bump(t / 0.2) - 0.05 * bump((t - 0.14) / 0.24) + 0.13 * bump((t - 0.6) / 0.24) - 0.03 * bump((t - 0.82) / 0.2);
-    c.clearRect(0, 0, 320, 324);
-    c.fillStyle = `rgba(20,60,85,${0.2 - 0.1 * air})`; c.beginPath(); c.ellipse(160, FLOOR + 4, 66 - 20 * air, 11 - 4 * air, 0, 0, 7); c.fill();
-    penguin(c, 160, FLOOR, S, team, { hop: 62 * air, squash, flap: still ? 1.9 : 0.5 + 1.5 * ease(Math.min(1, air * 1.6)) });
+    const t = still ? 0 : Math.max(0, now - t0) / 1000 % 2.2, air = bump((t - 0.18) / 0.36);
+    const squash = 0.04 * bump(t / 0.22) + 0.05 * bump((t - 0.52) / 0.26);
+    c.clearRect(0, 0, 320, 280);
+    c.fillStyle = `rgba(20,60,85,${0.2 - 0.05 * air})`; c.beginPath(); c.ellipse(160, FLOOR + 4, 66 - 8 * air, 11 - 2 * air, 0, 0, 7); c.fill();
+    penguin(c, 160, FLOOR, S, team, { hop: 20 * air, squash, flap: 0.5 + 0.6 * ease(air) });
     if (!still) requestAnimationFrame(frame);
   };
   frame(t0);

@@ -31,7 +31,7 @@ h1{margin:0;font-size:clamp(21px,4.4vw,44px);line-height:1.05}
 .who span{overflow:hidden;text-overflow:ellipsis}
 .who b{flex:none;min-width:22px;padding:2px 5px;border-radius:8px;background:var(--c);color:#fff;font-weight:400;font-size:.88em;text-align:center}.t1 b{color:#3a2603}
 .crown{flex:none;width:21px;height:16px;fill:#ffd257;stroke:#7a4b08;stroke-width:3;stroke-linejoin:round}
-#champ{display:none;position:static;width:160px;height:162px;margin:-10px auto 4px}
+#champ{display:none;position:static;width:160px;height:140px;margin:-10px auto 4px}
 .party #champ{display:block}
 .party h2{font-size:42px}
 .quiet h2{font-size:24px;color:var(--body);opacity:.8}
