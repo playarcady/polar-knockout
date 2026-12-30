@@ -18,7 +18,7 @@ const clean = t => t.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,
 const ok = c => Array.isArray(c) && typeof c[0] === 'string' && c[0].length > 0 && c[0].length < 20 && typeof c[2] === 'string' && (c[1] === 1 ? Object.hasOwn(REACT, c[2]) : c[1] === 0);
 const list = x => Array.isArray(x) ? x : [];
 
-/* look: { me() -> my slot, team(slot), name(slot), plate(slot) -> their score plate, changed() -> share and save } */
+/* look: { me() -> my slot, team(slot), name(slot), plate(slot) -> their score plate, changed() -> share and save, moved() -> opened or closed } */
 export function makeChat(look) {
   let log = [], out = [], got = [], heard = new Set(), unread = false, live = false;
   const box = $('#chat'), btn = $('#chatBtn'), open = () => !box.hidden;
@@ -49,7 +49,7 @@ export function makeChat(look) {
     add(look.me(), c); if (kind) pop(look.me(), x); look.changed();
   }
   function show(on) {
-    box.hidden = !on; btn.setAttribute('aria-expanded', on);
+    const was = open(); box.hidden = !on; btn.setAttribute('aria-expanded', on); if (was !== on) look.moved();
     if (!on) return;
     unread = false; button(); draw(); if (matchMedia('(pointer:fine)').matches) $('#say').focus({ preventScroll: true });
   }

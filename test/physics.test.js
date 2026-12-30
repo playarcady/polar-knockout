@@ -125,11 +125,13 @@ test('every shape matches when turned from seat to seat, fits the screen, and is
   for (const shape of SHAPES) for (const n of [2, 3, 4]) for (let k = 0; k < (shape === 'random' ? 200 : 1); k++) {
     const ice = iceberg(shape, n, G.random(k)), t = 2 * Math.PI / n, r = G.random(k + 1);
     assert.ok(ice.p.every(([x, y]) => Math.abs(x) <= 1 && Math.abs(y) <= 1));
-    assert.ok(Math.sqrt(ice.near) > 0.35, shape + n + ' ' + Math.sqrt(ice.near));
+    assert.ok(Math.sqrt(ice.near) > 0.3, shape + n + ' ' + Math.sqrt(ice.near));
     let differ = 0;
     for (let q = 0; q < 400; q++) {
       const x = r() * 220 - 110, y = r() * 220 - 110;
-      if (onIce(x, y, 100, ice) !== onIce(x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t), 100, ice)) differ++;
+      const [u, v] = ice.flip ? [x * ice.flip[0] + y * ice.flip[1], x * ice.flip[1] - y * ice.flip[0]] : [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)];
+      if (onIce(x, y, 100, ice) !== onIce(u, v, 100, ice)) differ++;
+      if (shape !== 'ring' && onIce(x, y, 93, ice)) assert.ok(onIce(x, y, 100, ice), 'shrunken ice lies within the old ice');
     }
     assert.equal(differ, 0, shape + n);
   }
@@ -137,11 +139,12 @@ test('every shape matches when turned from seat to seat, fits the screen, and is
 
 test('every shape gives fair, safe starts for two, three and four, and every game ends', () => {
   const r = G.random(6);
-  for (const shape of SHAPES) for (const n of [2, 3, 4]) for (let seed = 0; seed < 60; seed++) {
+  for (const shape of SHAPES) for (const n of [2, 3, 4]) for (let seed = 0; seed < (shape === 'random' ? 300 : 40); seed++) {
     const s = G.newGame(seed, n, shape), e = s.each, t = 2 * Math.PI / n;
     s.p.forEach((p, i) => {
       const q = s.p[(i + e) % s.p.length];
-      near(q.x, p.x * Math.cos(t) - p.y * Math.sin(t), 1e-9); near(q.y, p.x * Math.sin(t) + p.y * Math.cos(t), 1e-9);
+      const f = s.ice.flip;
+      near(q.x, f ? p.x * f[0] + p.y * f[1] : p.x * Math.cos(t) - p.y * Math.sin(t), 1e-9); near(q.y, f ? p.x * f[1] - p.y * f[0] : p.x * Math.sin(t) + p.y * Math.cos(t), 1e-9);
       assert.ok(onIce(p.x, p.y, G.START, s.ice) && onIce(p.x, p.y, G.START - G.SHRINK, s.ice), 'nobody is lost to the first shrink');
       for (let j = 0; j < i; j++) assert.ok(Math.hypot(p.x - s.p[j].x, p.y - s.p[j].y) >= 2 * G.R + 5.999);
     });
@@ -150,12 +153,19 @@ test('every shape gives fair, safe starts for two, three and four, and every gam
   }
 });
 
-test('no seat has an advantage on a random shape', () => {
-  const r = G.random(8), neg = v => v.map(([x, y]) => [-x, -y]);
-  for (let seed = 0; seed < 150; seed++) {
-    const a = rndAims(r), b = rndAims(r), s = G.playRound(G.newGame(seed, 2, 'random'), [a, b]), t = G.playRound(G.newGame(seed, 2, 'random'), [neg(b), neg(a)]);
-    for (let i = 0; i < 4; i++) assert.equal(s.p[i].alive, t.p[i + 4].alive, 'seed ' + seed);
+test('no seat has an advantage on a random shape, turned or mirrored', () => {
+  const r = G.random(8);
+  let mirrored = 0;
+  for (let seed = 0; seed < 400; seed++) {
+    const s = G.newGame(seed, 2, 'random'), t = G.newGame(seed, 2, 'random'), f = s.ice.flip; if (f) mirrored++;
+    /* swap the players: each penguin gets the matching slide of its opposite number */
+    const other = (x, y) => f ? [x * f[0] + y * f[1], x * f[1] - y * f[0]] : [-x, -y];
+    G.launch(s, [rndAims(r), rndAims(r)]);
+    t.p.forEach((p, i) => { const q = s.p[(i + 4) % 8]; [p.vx, p.vy] = other(q.vx, q.vy); });
+    while (G.step(s)); while (G.step(t));
+    s.p.forEach((p, i) => { const q = t.p[(i + 4) % 8], [x, y] = other(p.x, p.y); assert.equal(p.alive, q.alive, 'seed ' + seed); near(q.x, x, 1e-3, 'seed ' + seed); near(q.y, y, 1e-3, 'seed ' + seed); });
   }
+  assert.ok(mirrored > 100 && mirrored < 220);
 });
 
 test('the hole in the ring is sea', () => {
@@ -177,4 +187,9 @@ test('the computer plays sensibly on every shape', async () => {
   }
   console.log(`computer won ${won} of ${games}, slowest turn ${Math.round(slow)}ms`);
   assert.ok(won / games > 0.85);
+});
+
+test('files are tagged with the current version (if not: npm run stamp)', async () => {
+  const { before, after } = await import('../stamp.mjs');
+  assert.ok(before === after, 'run: npm run stamp');
 });

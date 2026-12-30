@@ -25,20 +25,25 @@ export function random(seed) {
   };
 }
 
-/* Random but fair: player 1 gets random spots, and everyone else gets the same spots turned evenly round the middle.
+/* Random but fair: player 1 gets random spots, and everyone else gets the same spots turned evenly round the middle
+   (or mirrored, where the ice is).
    Every distance to the edge and to an opponent is therefore the same for all. The ice itself
    matches when turned the same way (see shapes.js). */
 const TURN = { 2: [-1, 0], 3: [-0.5, 0.8660254037844386], 4: [0, 1] };   // cosine and sine of one player's turn
 export function newGame(seed, players = 2, shape = 'square') {
-  const rnd = random(seed), gap = 2 * R + 6, n = each(players), ice = iceberg(shape, players, random(seed ^ 0x5bd1e995)), safe = START - 24, [c, d] = TURN[players];
-  const turns = (x, y) => { const o = [[x, y]]; while (o.length < players) { const [a, b] = o[o.length - 1]; o.push([a * c - b * d, a * d + b * c]); } return o; };
+  const rnd = random(seed), gap = 2 * R + 6, n = each(players), mould = random(seed ^ 0x5bd1e995), safe = START - 24, [c, d] = TURN[players];
+  const turns = (x, y) => {
+    if (ice.flip) return [[x, y], [x * ice.flip[0] + y * ice.flip[1], x * ice.flip[1] - y * ice.flip[0]]];   /* mirrored ice, for two players: mirrored spots */
+    const o = [[x, y]]; while (o.length < players) { const [a, b] = o[o.length - 1]; o.push([a * c - b * d, a * d + b * c]); } return o; };
   const apart = (a, b) => (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) >= gap * gap;
-  const hole = ice.hole ? holeAt(ice, START) + 14 : 0;
-  for (;;) {
+  let ice, hole;
+  const clear = ([x, y]) => onIce(x, y, safe, ice) && x * x + y * y >= hole * hole;
+  for (let go = 0; ; go++) {
+    if (go % 30 === 0) { ice = iceberg(shape, players, mould); hole = ice.hole ? holeAt(ice, START) + 14 : 0; }   /* too cramped for everyone: another iceberg */
     const spots = [];
     for (let tries = 0; tries < 400 && spots.length < n; tries++) {
       const all = turns((rnd() * 2 - 1) * START, (rnd() * 2 - 1) * START);
-      if (all.every(q => onIce(...q, safe, ice) && q[0] * q[0] + q[1] * q[1] >= hole * hole) && all.slice(1).every(q => apart(all[0], q)) && spots.every(o => o.every(q => apart(all[0], q)))) spots.push(all);
+      if (all.every(clear) && all.slice(1).every(q => apart(all[0], q)) && spots.every(o => o.every(q => apart(all[0], q)))) spots.push(all);
     }
     if (spots.length < n) continue;
     const p = [];

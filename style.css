@@ -98,12 +98,12 @@ h2{margin:0 0 6px;font-size:29px;line-height:1.1;color:var(--ink)}
 #how canvas{position:static;display:block;width:100%;height:auto;aspect-ratio:22/13;border-radius:14px}
 #how h3{margin:8px 0 2px;font:400 19px/1.15 "Lilita One",system-ui,sans-serif;color:var(--ink)}#how li p{margin:0;font-size:15.5px;line-height:1.3}
 #how .goal{margin:0;font-weight:800;color:var(--ink)}
-/* online chat: a bubble at the bottom right, clear of Launch, that opens a small window */
-#end{position:fixed;inset:0;margin:auto;height:fit-content;z-index:5}
-#chatBtn,#chat{position:fixed;z-index:6;right:max(14px,env(safe-area-inset-right),calc(50vw - 500px));bottom:calc(var(--bar,90px) + 8px)}
+/* online chat: a button beside the others, and a small window that game.js keeps off the ice: beside it, or under it on a phone */
+#end{position:fixed;inset:0 0 var(--under,0px);margin:auto;height:fit-content;z-index:5}
+#chatBtn{position:relative}
 #chatBtn::after{content:"";position:absolute;top:-4px;right:-4px;width:15px;height:15px;border-radius:50%;border:2px solid #fff;background:#d8453e;opacity:0}#chatBtn.new::after{opacity:1}
-#chatBtn[aria-expanded=true]{display:none}
-#chat{display:flex;flex-direction:column;width:min(330px,calc(100vw - 28px));max-height:min(340px,48dvh);padding:6px 8px 8px 10px;border-radius:18px;background:var(--paper);color:var(--body);box-shadow:0 4px 0 var(--btnsh),0 14px 40px rgba(0,25,45,.4)}
+#chatBtn[aria-expanded=true]{background:light-dark(#1d6f86,#f2b32c);color:light-dark(#fff,#1b2348)}
+#chat{position:fixed;z-index:6;display:flex;flex-direction:column;padding:6px 8px 8px 10px;border-radius:18px;background:var(--paper);color:var(--body);box-shadow:0 4px 0 var(--btnsh),0 10px 26px rgba(0,25,45,.3)}
 #chat .row{flex:none;gap:4px}#react{display:flex;flex:1}
 #chat button{flex:none;border:0;background:none;color:inherit;cursor:pointer}
 #react button{flex:1 1 0;max-width:46px;height:44px;padding:5px 3px}#react svg{display:block;width:100%;height:100%}
@@ -118,5 +118,8 @@ h2{margin:0 0 6px;font-size:29px;line-height:1.1;color:var(--ink)}
 .pop{position:fixed;z-index:7;width:58px;margin-left:-29px;pointer-events:none;animation:pop 2.6s ease-out both}.pop svg{display:block;width:100%}
 @keyframes pop{0%{transform:scale(.3);opacity:0}12%{transform:scale(1.15);opacity:1}20%,80%{transform:none;opacity:1}to{transform:translateY(-12px);opacity:0}}
 @media(prefers-reduced-motion:reduce){.pop{animation-timing-function:steps(1)}}
+/* five buttons beside the name on a phone */
+@media(max-width:460px){.tools:has(#chatBtn:not([hidden])){gap:5px}.tools:has(#chatBtn:not([hidden])) .ib{width:40px;padding:8px}.tools:has(#chatBtn:not([hidden])) .ib.text{width:52px;padding:0 2px}.tools:has(#chatBtn:not([hidden])) .ib.ask{padding:0}}
+@media(max-width:360px){.row:has(#chatBtn:not([hidden])) h1{font-size:17px}.tools:has(#chatBtn:not([hidden])) .ib{width:36px;padding:6px}.tools:has(#chatBtn:not([hidden])) .ib.text{width:50px;padding:0}}
 @media(max-width:560px){.shapes{gap:9px}.shape{font-size:14.5px}.pics .pic{font-size:16px}.ib.text{width:58px;padding:0 4px;font-size:15px}h1{line-height:1}.who{font-size:16px}.round{font-size:16px}.score:not(.many) .side{flex-direction:column;flex-wrap:nowrap;gap:4px;padding:5px 9px 6px;border-radius:15px}.who{gap:4px}#tally div{font-size:15px}.score{gap:6px}.many .side span{font-size:14px}.pips i{width:10px;height:10px}.pips{gap:3px}#msg{font-size:17px}.btn{font-size:18px;padding:0 13px}}
 @media(max-height:560px){h1{font-size:26px}.score{margin-top:4px}#msg{margin-bottom:5px}}

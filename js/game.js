@@ -1,8 +1,8 @@
 /* The game itself: aiming, turns, the computer, and online rooms. */
 import * as G from './physics.js';
 import { plan } from './ai.js';
-import { SHAPES, shapeName } from './shapes.js';
-import { Scene, penguin, drawShape, TEAM } from './draw.js';
+import { SHAPES, shapeName, onIce } from './shapes.js';
+import { Scene, penguin, drawShape, TEAM, TALL } from './draw.js';
 import { sound, play, wake } from './sound.js';
 import { joinRoom } from './net.js';
 import { makeChat } from './chat.js';
@@ -18,7 +18,20 @@ const keep = () => save(localStorage, 'prefs', prefs);
 const okShape = x => SHAPES.includes(x);
 if (!okShape(prefs.shape)) prefs.shape = 'square';
 delete prefs.level;
-const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+const anySeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+/* random icebergs: out of a dozen, the one least like the last three */
+let recent = [];
+const reach = (ways => ice => ways.map(([x, y]) => { let r = 0; while (r < 150 && onIce(x * r, y * r, 100, ice)) r += 5; return r; }))(Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]));
+function newSeed(players = 2, shape = prefs.shape) {
+  if (shape !== 'random') return anySeed();
+  let best = null;
+  for (let i = 0; i < 12; i++) {
+    const seed = anySeed(), edge = reach(G.newGame(seed, players, shape).ice), unlike = Math.min(1e9, ...recent.map(o => o.reduce((n, r, k) => n + Math.abs(r - edge[k]), 0)));
+    if (!best || unlike > best.unlike) best = { seed, edge, unlike };
+  }
+  recent = [best.edge, ...recent].slice(0, 3);
+  return best.seed;
+}
 /* names people type: tidied here, and always escaped before they go into the page */
 const tidyName = t => typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '';
 const esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -252,6 +265,7 @@ const chat = makeChat({
   team: i => Math.max(0, slots().includes(i) ? slots().indexOf(i) : i),
   name: i => net.names[i] || (s.players === 2 ? 'Friend' : 'Player ' + (i + 1)),
   plate: i => document.querySelectorAll('.side')[slots().indexOf(i)],
+  moved: () => fit(),
   changed: onlyHeard => onlyHeard ? keepRoom() : share(),
 });
 const okAims = (a, n) => Array.isArray(a) && a.length === n && a.every(v => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger));
@@ -275,7 +289,7 @@ function keepRoom() {
 function share() {
   if (!net.room) return;
   keepRoom();
-  net.room.presence({ v: 3, k: net.k, shape: prefs.shape, name: prefs.nick, chat: chat.out, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out, tally: net.tally }).catch(() => {});
+  net.room.presence({ v: 4, k: net.k, shape: prefs.shape, name: prefs.nick, chat: chat.out, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out, tally: net.tally }).catch(() => {});
 }
 function setGame(g, old = {}) {
   const n = g.slots.length, e = G.each(n), was = net.g;
@@ -310,17 +324,17 @@ function check() {                  /* show my aims once all have locked, and pl
 function lobby() {
   const n = Math.max(2, Math.min(G.MOST, present().length));
   const host = present()[0], theirs = net.peers.get(host)?.shape, shape = host === net.slot ? prefs.shape : okShape(theirs) ? theirs : 'square';
-  if (phase !== 'lobby' || s.players !== n || s.shape !== shape) { game++; s = G.newGame(newSeed(), n, shape); iceH = s.h; scene.clear(); cheer = null; slid = null; aims = allBlank(); spin = s.p.map(() => ({ wob: 0 })); active = drag = null; }
+  if (phase !== 'lobby' || s.players !== n || s.shape !== shape) { game++; s = G.newGame(newSeed(n, shape), n, shape); iceH = s.h; scene.clear(); cheer = null; slid = null; aims = allBlank(); spin = s.p.map(() => ({ wob: 0 })); active = drag = null; }
   phase = 'lobby'; seat = present().indexOf(net.slot); hud(); prompt();
 }
 function startOnline(shape = prefs.shape) {
   if (!net.room || present().length < 2) return;
-  setGame({ seed: newSeed(), n: (net.g?.n || 0) + 1, slots: present(), shape }); share();
+  setGame({ seed: newSeed(present().length, shape), n: (net.g?.n || 0) + 1, slots: present(), shape }); share();
 }
 function carryOn() { for (const t of missing()) net.out[t] = s.round; hud(); prompt(); share(); check(); }
 function hear(list) {
   if (mode !== 'online' || !net.room) return;
-  const ps = list.map(x => x.presence).filter(p => p?.v === 3 && okSlot(p.slot) && typeof p.k === 'string');
+  const ps = list.map(x => x.presence).filter(p => p?.v === 4 && okSlot(p.slot) && typeof p.k === 'string');
   /* two people who joined at the same moment can pick the same place: one of them moves */
   if (net.lock === 0 && !net.g?.slots.includes(net.slot) && ps.some(p => p.slot === net.slot && p.k < net.k)) {
     const free = [1, 2, 3].find(i => !ps.some(p => p.slot === i));
@@ -405,7 +419,7 @@ $('#reset').onclick = () => {
 };
 $('#back').onclick = () => { $('#err').textContent = ''; pickKind(null); };
 function openSetup(err = '') { pickKind(err ? 'online' : null); $('#err').textContent = err; if ($('#end').open) $('#end').close(); if (!$('#setup').open) openCard('#setup'); }
-const offline = (m, players = 2) => { leave(); begin(G.newGame(newSeed(), players, prefs.shape), m); };
+const offline = (m, players = 2) => { leave(); begin(G.newGame(newSeed(players), players, prefs.shape), m); };
 $('#go').onclick = () => phase === 'lobby' ? startOnline() : lockIn();
 $('#start').onclick = () => startOnline(); $('#skip').onclick = carryOn;
 /* online, between games: pick another iceberg without leaving the room */
@@ -421,7 +435,7 @@ $('#howBtn').onclick = () => { drawHowTo(document.querySelectorAll('#how canvas'
 $('#again').onclick = () => {
   $('#end').close();
   if (mode === 'online') { if (present().length < 2) say('Everyone else has left. Press New game to play again.'); else startOnline(net.g.shape); }
-  else begin(G.newGame(newSeed(), s.players, s.shape));
+  else begin(G.newGame(newSeed(s.players, s.shape), s.players, s.shape));
 };
 $('#passGo').onclick = () => $('#pass').close();
 $('#pass').addEventListener('close', () => { if (phase === 'pass') { seat = G.standing(s).find(t => t > seat); phase = 'aim'; hud(); prompt(); } });
@@ -477,7 +491,25 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', look);
 
 /* ---------- drawing loop ---------- */
 let last = 0;
-function fit() { scene.resize($('#top').offsetHeight + 4, $('#bar').offsetHeight + 8); document.body.style.setProperty('--bar', $('#bar').offsetHeight + 'px'); paint(last); }   /* resizing wipes the canvas, so draw at once */
+function fit() {                    /* resizing wipes the canvas, so draw at once */
+  const top = $('#top').offsetHeight + 4, bar = $('#bar').offsetHeight, w = cv.clientWidth, h = cv.clientHeight, box = $('#chat');
+  let left = 0, under = 0;
+  if (!box.hidden) {                /* the chat window goes beside the ice if there's room, moving it over a little if need be, or else underneath */
+    const half = G.START * scene.scale(w, h, top, bar + 8), spare = w - 2 * half - 42;
+    if (spare >= 250) {
+      const wide = Math.min(330, Math.max(260, w / 2 - half - 28), spare);
+      left = Math.max(0, half + wide + 28 - w / 2);
+      const right = Math.max(14, Math.min(w / 2 - 484, w / 2 - half - wide - 14));   /* under its button, if the ice allows */
+      box.style.cssText = `right:max(${right}px,env(safe-area-inset-right));top:${top + 6}px;width:${wide}px;max-height:${Math.min(420, h - top - 24)}px`;
+    } else {
+      under = Math.max(180, Math.min(260, h - top - bar - 8 - TALL * (w - 28) / (2 * G.START + 4)));
+      box.style.cssText = `left:14px;right:14px;margin:auto;max-width:460px;bottom:${bar + 10}px;max-height:${under - 10}px`;
+    }
+  }
+  $('#log').scrollTop = 1e6;
+  document.body.style.setProperty('--under', under ? under + bar + 'px' : '0px');
+  scene.resize(top, bar + 8 + under, left); paint(last);
+}
 { const ro = new ResizeObserver(fit); for (const e of [document.body, $('#top'), $('#bar')]) ro.observe(e); } document.fonts?.ready.then(fit);
 function paint(t) {
   const both = phase === 'show', aiming = phase === 'aim' || phase === 'wait';

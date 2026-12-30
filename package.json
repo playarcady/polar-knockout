@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "start": "python3 -m http.server 8090 --bind 127.0.0.1"
+    "start": "python3 -m http.server 8090 --bind 127.0.0.1",
+    "stamp": "node stamp.mjs write"
   }
 }

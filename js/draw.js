@@ -1,8 +1,9 @@
 /* Everything on the canvas. World units come from physics.js; the camera leans back a little, so up-down is squashed. */
-import { R, SHRINK, START } from './physics.js';
-import { iceberg, holeAt, onIce } from './shapes.js';
+import { R, SHRINK, START, random } from './physics.js';
+import { iceberg, holeAt, onIce, CIRCLE } from './shapes.js';
 
 const TILT = 0.84, THICK = 11, DROP = 0.42, SWIM = 2.1;   // seconds to fall in, and until a swimmer is out of view
+export const TALL = 2 * START * TILT + THICK + 2.1 * R;   // the ice from top to bottom, with room for a penguin's head
 const DAY = {
   sky: ['#8fcbd9', '#fbe3cd'], sun: '#fff6d8', glow: 'rgba(255,236,190,.75)', far: ['#c9dbe6', '#f3dfd8'], mid: ['#e9f4f8', '#9fc3d6'],
   sea: ['#4aa3ae', '#1d6f86', '#125268'], wave: 'rgba(225,250,250,.34)', ice: ['#ffffff', '#dff1f6'], side: ['#b9e0ea', '#7cbdd2'], foam: 'rgba(235,252,253,.6)', deep: 'rgba(8,60,82,.28)', rim: '#ffffff',
@@ -26,7 +27,7 @@ const wobble = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Mat
    With `deep`, the sides that face us are added, reaching down that many pixels. */
 function trace(c, ice, h, X, Y, inset = 0, deep = 0) {
   const o = holeAt(ice, h) + inset, a = h - inset, rings = [ice.p.map(([x, y]) => [X(x * a), Y(y * a)])];
-  if (ice.hole) rings.push(ice.p.map(([x, y]) => [X(x * o), Y(y * o)]).reverse());
+  if (ice.hole) rings.push(CIRCLE.map(([x, y]) => [X(x * o), Y(y * o)]).reverse());
   c.beginPath();
   for (const p of rings) { p.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); }
   if (deep) for (const p of rings) p.forEach(([x, y], i) => {
@@ -94,13 +95,15 @@ export class Scene {
     this.cv = canvas; this.c = canvas.getContext('2d'); this.night = false; this.bits = []; this.rings = []; this.swim = []; this.shake = 0;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
-  /* top and bottom: how many pixels the panels take */
-  resize(top, bottom) {
+  /* how many pixels each world unit gets when the panels take this much of the top and bottom */
+  scale(w, h, top, bottom) { return Math.max(0.6, Math.min((w - 28) / (2 * START + 4), (h - top - bottom) / (TALL + 8))); }
+  /* left: how far to move the ice over */
+  resize(top, bottom, left = 0) {
     const w = this.cv.clientWidth, h = this.cv.clientHeight, d = Math.min(2, devicePixelRatio || 1);
     this.w = w; this.H = h; this.d = d; this.cv.width = Math.round(w * d); this.cv.height = Math.round(h * d);
     const head = 2.1 * R, room = h - top - bottom;
-    this.k = Math.max(0.6, Math.min((w - 28) / (2 * START + 4), room / (2 * START * TILT + THICK + head + 8)));
-    this.cx = w / 2; this.cy = top + (room + (head - THICK) * this.k) / 2;
+    this.k = this.scale(w, h, top, bottom);
+    this.cx = w / 2 - left; this.cy = top + (room + (head - THICK) * this.k) / 2;
     this.hor = Math.max(top * 0.55, Math.min(h * 0.32, this.cy - START * TILT * this.k - 34));
     this.paint();
   }
@@ -163,11 +166,10 @@ export class Scene {
   }
   /* Up the screen is away from us, so off the far edge most of the motion has to be downward or it looks like a jump. */
   fallIn(p, i, o) {
-    const hole = this.inHole(p), out = hole ? -1 : 1;     /* into the ring's hole is towards the middle */
-    const v = Math.hypot(p.vx, p.vy), l = Math.max(Math.abs(p.x), Math.abs(p.y)) || 1, ux = v > 8 ? p.vx / v : out * p.x / l, uy = v > 8 ? p.vy / v : out * p.y / l;
+    const hole = !!this.ice && Math.hypot(p.x, p.y) < holeAt(this.ice, this.h), ox = hole ? -p.x : p.x, oy = hole ? -p.y : p.y;   /* into a hole is towards its middle */
+    const v = Math.hypot(p.vx, p.vy), l = Math.max(Math.abs(ox), Math.abs(oy)) || 1, ux = v > 8 ? p.vx / v : ox / l, uy = v > 8 ? p.vy / v : oy / l;
     this.swim.push({ x: p.x, y: p.y, vx: ux * Math.max(20, v), vy: Math.max(-14, uy * Math.max(20, v)), ux, uy, t: 0, team: p.team, i, wet: false, hole, lean: o?.lean || 0 });
   }
-  inHole(p) { return !!this.ice?.hole && Math.hypot(p.x, p.y) < holeAt(this.ice, this.h); }
   clear() { this.bits = []; this.rings = []; this.swim = []; }
 
   tick(dt, onSplash) {
@@ -282,7 +284,7 @@ export class Scene {
 /* The little pictures on the shape buttons */
 const looks = {};
 export function drawShape(cv, shape, players) {
-  cv.width = 220; cv.height = 180; const c = cv.getContext('2d'), ice = looks[shape + players] ||= iceberg(shape, players, () => (looks.n = ((looks.n ?? 3) * 7 + 3) % 11) / 10);
+  cv.width = 220; cv.height = 180; const c = cv.getContext('2d'), ice = looks[shape + players] ||= iceberg(shape, players, random(players + 4));
   const X = x => 110 + x * 0.84, Y = y => 82 + y * 0.84 * TILT;
   trace(c, ice, 100, X, Y, 0, 13); c.fillStyle = '#86b9cf'; c.fill();
   trace(c, ice, 100, X, Y); c.fillStyle = '#f4fbfe'; c.fill();
