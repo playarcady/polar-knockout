@@ -1,7 +1,7 @@
 /* The iceberg shapes. An outline is a list of points that fits a square from -1 to 1, scaled up by the half width of the ice.
    Every shape looks the same from each player's seat, so none of them favours anyone.
    Online, both players build it on their own device, so like physics.js this uses only + - * / and Math.sqrt. */
-export const SHAPES = ['square', 'round', 'star', 'plus', 'ring', 'random'];
+export const SHAPES = ['square', 'plus', 'ring', 'random'];
 export const shapeName = (shape, players) => players === 3 && { square: 'Hexagon', plus: 'Propeller' }[shape] || shape[0].toUpperCase() + shape.slice(1);
 
 const A = Math.sqrt(0.5), B = Math.sqrt(0.75);
@@ -27,8 +27,7 @@ function rounded(v, cut, steps = 14) {
 
 const MAKE = {
   square: n => n === 3 ? rounded(at(TWELVE.filter((_, i) => i % 2 === 0), () => 1), 0.28) : rounded([[1, 1], [-1, 1], [-1, -1], [1, -1]], 0.45, 24),
-  round: () => rounded([[1, 1], [-1, 1], [-1, -1], [1, -1]], 1, 36),
-  star: n => n === 4 ? rounded(at(EIGHT, i => i % 2 ? 1.5 : 0.46), 9, 24) : rounded(at(TWELVE, i => i % 2 ? 0.66 : 1.2), 9, 18),
+  ring: () => rounded([[1, 1], [-1, 1], [-1, -1], [1, -1]], 1, 36),
   plus: n => {
     if (n !== 3) { const a = 0.44; return rounded([[1, -a], [1, a], [a, a], [a, 1], [-a, 1], [-a, a], [-1, a], [-1, -a], [-a, -a], [-a, -1], [a, -1], [a, -a]], 0.24); }
     /* three arms: each is a pair of outer corners and the inner corner after it */
@@ -40,7 +39,7 @@ const MAKE = {
 };
 
 export function iceberg(shape, players, rnd) {
-  let p = shape === 'ring' ? MAKE.round() : MAKE[shape](players, rnd);
+  let p = MAKE[shape](players, rnd);
   const big = p.reduce((m, [x, y]) => Math.max(m, Math.abs(x), Math.abs(y)), 0);
   p = p.map(([x, y]) => [x / big, y / big]).filter(([x, y], i, all) => { const q = all[(i + 1) % all.length]; return Math.abs(x - q[0]) + Math.abs(y - q[1]) > 1e-9; });
   /* the nearest and farthest the edge gets from the middle: most checks need nothing more */
