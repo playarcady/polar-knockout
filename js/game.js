@@ -65,6 +65,8 @@ const names = () => {
   return n;
 };
 const say = t => { $('#msg').textContent = t; };
+/* the card itself takes the focus: browsers otherwise pick its first button and draw a box around it */
+const openCard = id => { $(id).showModal(); $(id).focus({ preventScroll: true }); };
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 function hud() {
   chat.turnOn(mode === 'online' && !!net.room && Object.keys(net.names).some(i => +i !== net.slot && net.seen.has(+i)));
@@ -124,7 +126,7 @@ async function lockIn() {
   const next = mode === 'local' ? G.standing(s).find(t => t > seat) : undefined;
   if (next !== undefined) {
     phase = 'pass'; hud(); say('');
-    $('#passH').textContent = `${names()[next]}’s turn to aim`; $('#passP').textContent = 'Pass the screen over. Earlier aims are hidden until launch.'; $('#pass').showModal(); return;
+    $('#passH').textContent = `${names()[next]}’s turn to aim`; $('#passP').textContent = 'Pass the screen over. Earlier aims are hidden until launch.'; openCard('#pass'); return;
   }
   if (mode === 'online') { net.my = aims[seat].map(G.tidyAim); net.lock = s.round + 1; phase = 'wait'; hud(); prompt(); share(); check(); return; }
   if (mode === 'cpu') { phase = 'wait'; hud(); prompt(); const a = await bot; if (id !== game) return; aims[1] = a; }
@@ -156,7 +158,7 @@ async function over(w) {
   $('#end').className = 'card ' + (party ? 'party' : 'quiet'); $('#confetti').replaceChildren();
   $('#tally').innerHTML = won ? won.map((v, t) => `<div class="t${t}"><b>${v}</b><span>${t === top ? CROWN : ''}<i>${esc(n[t])}</i></span></div>`).join('') : '';
   (mode === 'local' || mine ? play.win : w === 'draw' ? play.crack : play.lose)();
-  await sleep(1500); if (id === game && !$('#end').open && !$('#setup').open) { if (mode === 'online') $('#end').show(); else $('#end').showModal(); if (party) { confetti(); champ(w); } }   /* online it leaves the chat within reach */
+  await sleep(1500); if (id === game && !$('#end').open && !$('#setup').open) { if (mode === 'online') { const f = document.activeElement; $('#end').show(); (f?.id === 'say' ? f : $('#end')).focus({ preventScroll: true }); } else openCard('#end'); if (party) { confetti(); champ(w); } }   /* online it leaves the chat within reach */
 }
 /* the winner hops for joy: crouch, jump with flippers up, land with a squash, a short rest, again */
 function champ(team) {
@@ -359,7 +361,7 @@ async function enter(code, host, saved) {
   if (host && !saved) showRoom();
   share(); room.onPeers(hear);
 }
-const showRoom = () => { $('#roomCode').textContent = net.code; $('#copy').textContent = 'Copy invite link'; if (!$('#room').open) $('#room').showModal(); };
+const showRoom = () => { $('#roomCode').textContent = net.code; $('#copy').textContent = 'Copy invite link'; if (!$('#room').open) openCard('#room'); };
 async function leave(turn = ++net.joining) {
   chat.reset(); const r = net.room; net.room = null; net.g = null; net.peers = new Map(); try { sessionStorage.removeItem('pk-room'); } catch {}
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -394,13 +396,15 @@ $('#reset').onclick = () => {
   save(localStorage, 'record', record); hud();
 };
 $('#back').onclick = () => { $('#err').textContent = ''; pickKind(null); };
-function openSetup(err = '') { pickKind(err ? 'online' : null); $('#err').textContent = err; if ($('#end').open) $('#end').close(); if (!$('#setup').open) $('#setup').showModal(); }
+function openSetup(err = '') { pickKind(err ? 'online' : null); $('#err').textContent = err; if ($('#end').open) $('#end').close(); if (!$('#setup').open) openCard('#setup'); }
 const offline = (m, players = 2) => { leave(); begin(G.newGame(newSeed(), players), m); };
 $('#go').onclick = () => phase === 'lobby' ? startOnline() : lockIn();
 $('#start').onclick = startOnline; $('#skip').onclick = carryOn;
 $('#new').onclick = () => phase === 'lobby' && net.room ? showRoom() : openSetup(); $('#other').onclick = () => openSetup();
 $('#invite').onclick = showRoom; $('#leaveRoom').onclick = () => { offline('cpu'); openSetup(); };
-$('#howBtn').onclick = () => { drawHowTo(document.querySelectorAll('#how canvas')); $('#how').showModal(); };
+/* no button is highlighted when these open, but Enter still presses the main one */
+for (const id of ['#pass', '#end']) $(id).onkeydown = e => { if (e.key === 'Enter' && !e.repeat && e.target === $(id)) { e.preventDefault(); $(id + ' .main').click(); } };
+$('#howBtn').onclick = () => { drawHowTo(document.querySelectorAll('#how canvas')); openCard('#how'); };
 $('#again').onclick = () => {
   $('#end').close();
   if (mode === 'online') { if (present().length < 2) say('Everyone else has left. Press New game to play again.'); else startOnline(); }

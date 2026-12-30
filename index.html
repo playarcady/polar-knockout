@@ -49,9 +49,9 @@
   <div class="row"><input id="say" maxlength="140" autocomplete="off" enterkeyhint="send" placeholder="Message" aria-label="Message"><button class="send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button></div>
 </form>
 
-<dialog id="pass" class="card"><h2 id="passH"></h2><p id="passP"></p><button class="btn main" id="passGo">I’m ready</button></dialog>
+<dialog id="pass" class="card" tabindex="-1" autofocus><h2 id="passH"></h2><p id="passP"></p><button class="btn main" id="passGo">I’m ready</button></dialog>
 
-<dialog id="end" class="card"><div id="confetti" aria-hidden="true"></div><canvas id="champ" aria-hidden="true"></canvas><h2 id="endH"></h2><div id="tally"></div><div class="acts"><button class="btn main" id="again">Play again</button><button class="btn" id="other">Change game</button></div></dialog>
+<dialog id="end" class="card" tabindex="-1" autofocus><div id="confetti" aria-hidden="true"></div><canvas id="champ" aria-hidden="true"></canvas><h2 id="endH"></h2><div id="tally"></div><div class="acts"><button class="btn main" id="again">Play again</button><button class="btn" id="other">Change game</button></div></dialog>
 
 <dialog id="setup" class="card" tabindex="-1" autofocus>
   <button class="x back" id="back" aria-label="Back" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
