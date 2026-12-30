@@ -71,6 +71,11 @@ h2{margin:0 0 6px;font-size:29px;line-height:1.1;color:var(--ink)}
 .pic{flex:1 1 0;min-width:0;white-space:nowrap;padding:8px 0 10px;border:0;border-radius:16px;background:none;color:var(--ink);font-size:18px;line-height:1.15;cursor:pointer}
 .pic canvas{position:static;display:block;width:86%;max-width:100px;height:auto;aspect-ratio:22/19;margin:0 auto 8px;transition:transform .15s;pointer-events:none}
 .pic:hover{background:light-dark(#dff1f6,#2a3d70)}.pic:hover canvas{transform:translateY(-3px)}
+.shapes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.shape{padding:0;border:0;background:none;color:var(--ink);font:400 16px/1.2 "Lilita One","Arial Rounded MT Bold",system-ui,sans-serif;cursor:pointer}
+.shape canvas{position:static;display:block;width:100%;height:auto;aspect-ratio:22/18;margin-bottom:4px;border-radius:14px;background:linear-gradient(#62a9be,#3b7f9b);pointer-events:none}
+.shape:hover canvas{filter:brightness(1.07)}.shape[aria-pressed=true] canvas{box-shadow:0 0 0 3px var(--paper),0 0 0 6px var(--gold)}
+[data-for=cpu] .shapes{margin-bottom:4px}
 [data-for]{margin-top:16px}[data-for] .or{margin:10px 0}
 .link{min-height:44px;margin-top:8px;padding:0 10px;border:0;background:none;color:inherit;font:inherit;font-size:15px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .x.back{left:6px;right:auto;padding:10px}.back svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}

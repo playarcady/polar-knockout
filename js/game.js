@@ -1,7 +1,8 @@
 /* The game itself: aiming, turns, the computer, and online rooms. */
 import * as G from './physics.js';
 import { plan } from './ai.js';
-import { Scene, penguin, TEAM } from './draw.js';
+import { SHAPES, shapeName } from './shapes.js';
+import { Scene, penguin, drawShape, TEAM } from './draw.js';
 import { sound, play, wake } from './sound.js';
 import { joinRoom } from './net.js';
 import { makeChat } from './chat.js';
@@ -12,8 +13,11 @@ const $ = s => document.querySelector(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const load = (box, k) => { try { return JSON.parse(box.getItem('pk-' + k)); } catch { return null; } };
 const save = (box, k, v) => { try { box.setItem('pk-' + k, JSON.stringify(v)); } catch {} };
-const prefs = { sound: true, level: 'medium', theme: null, ...load(localStorage, 'prefs') };
+const prefs = { sound: true, shape: 'square', theme: null, ...load(localStorage, 'prefs') };
 const keep = () => save(localStorage, 'prefs', prefs);
+const okShape = x => SHAPES.includes(x);
+if (!okShape(prefs.shape)) prefs.shape = 'square';
+delete prefs.level;
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 /* names people type: tidied here, and always escaped before they go into the page */
 const tidyName = t => typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '';
@@ -23,7 +27,7 @@ const blank = () => G.noAims(s), allBlank = () => Array.from({ length: s.players
 
 const cv = $('#ice'), scene = new Scene(cv);
 let mode = 'cpu';                 // cpu, local or online
-let s = G.newGame(newSeed()), iceH = s.h;
+let s = G.newGame(newSeed(), 2, prefs.shape), iceH = s.h;
 let phase = 'aim';                // lobby, aim, wait, watch, pass, show, slide, break, over
 let seat = 0;                     // whose aims this screen is setting; -1 when only watching
 let aims = allBlank(), bot = null, active = null, drag = null;
@@ -31,12 +35,14 @@ let game = 0;                     // goes up with each new game, so leftovers of
 let spin = [], cheer = null, grow = 1, acc = 0, slid = null;
 
 /* ---------- running tally ----------
-   Wins are kept on this device for each computer level and for each number of players passing the screen.
+   Wins are kept on this device against the computer and for each number of players passing the screen.
    Online they belong to the room: see net.tally. */
 let record = load(localStorage, 'record') || {};
+/* scores used to be kept apart for easy, medium and hard: add them together */
+for (const k of ['cpu easy', 'cpu medium', 'cpu hard']) if (record[k]) { record['cpu '] = [0, 1].map(i => (record['cpu ']?.[i] | 0) + (record[k][i] | 0)); delete record[k]; }
 /* Pass and play scores follow the people, whatever order they sit in: kept in alphabetical order of name. */
 const group = () => names().map(n => n.toLowerCase()).sort();
-const recordKey = () => mode === 'cpu' ? 'cpu ' + prefs.level : 'pass ' + (group().every((n, i) => n === 'player ' + (i + 1)) ? s.players : group().join(', '));
+const recordKey = () => mode === 'cpu' ? 'cpu ' : 'pass ' + (group().every((n, i) => n === 'player ' + (i + 1)) ? s.players : group().join(', '));
 const recordAt = t => mode === 'cpu' ? t : group().indexOf(names()[t].toLowerCase());
 const count = v => Number.isInteger(v) && v > 0 ? v : 0;
 function wins() {                   /* one number per player, or null before anyone has won */
@@ -88,7 +94,8 @@ function hud() {
   $('#go').hidden = lobby && !leader();
   $('#go').disabled = lobby ? here < 2 : phase !== 'aim';
   $('#go').textContent = lobby ? 'Start game' : mode === 'local' && G.standing(s).some(t => t > seat) ? 'Done aiming' : 'Launch';
-  $('#start').hidden = !(lobby && leader()); $('#start').disabled = here < 2;
+  const pick = mode === 'online' && (phase === 'over' || (lobby && leader()));
+  $('#start').hidden = $('#room .shapes').hidden = !pick; $('#start').disabled = here < 2; showShapes();
   $('#who').textContent = here < 2 ? 'Waiting for friends to join.' : `${list(names())} are here.`;
 }
 const friend = first => { const n = names()[1 - seat]; return n === 'Friend' ? (first ? 'Your friend' : 'your friend') : n; };
@@ -117,7 +124,7 @@ function begin(state, m = mode) {
 function nextRound() {
   aims = allBlank(); spin = s.p.map(() => ({ wob: 0 })); active = drag = null; grow = 1; phase = 'aim';
   if (mode === 'local') seat = G.standing(s)[0];
-  if (mode === 'cpu') bot = plan(s, 1, prefs.level);
+  if (mode === 'cpu') bot = plan(s, 1);
   if (mode === 'online') return resume();
   hud(); prompt();
 }
@@ -142,7 +149,7 @@ async function resolve() {
   await new Promise(r => slid = r); if (gone()) return;
   await sleep(450); if (gone()) return;
   if (G.result(s) === null) {
-    phase = 'break'; say('The ice is breaking…'); play.crack(); scene.shake = 1; scene.crumble(s.h, s.corner);
+    phase = 'break'; say('The ice is breaking…'); play.crack(); scene.shake = 1; scene.crumble(s.h, s.ice);
     G.shrink(s, event);
     await sleep(1100); if (gone()) return;
   } else s.round++;
@@ -250,7 +257,7 @@ const chat = makeChat({
 const okAims = (a, n) => Array.isArray(a) && a.length === n && a.every(v => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger));
 const okSlot = x => Number.isInteger(x) && x >= 0 && x < G.MOST;
 const okG = g => g && Number.isInteger(g.seed) && g.seed >= 0 && g.seed < 2 ** 32 && Number.isInteger(g.n) && g.n > 0 && g.n < 1e6
-  && Array.isArray(g.slots) && g.slots.length >= 2 && g.slots.length <= G.MOST && g.slots.every(okSlot) && new Set(g.slots).size === g.slots.length;
+  && Array.isArray(g.slots) && g.slots.length >= 2 && g.slots.length <= G.MOST && g.slots.every(okSlot) && new Set(g.slots).size === g.slots.length && okShape(g.shape);
 const cleanHist = (h, n) => { const o = []; if (Array.isArray(h)) for (const a of h.slice(0, 20)) { if (!okAims(a, n)) break; o.push(a.map(G.tidyAim)); } return o; };
 const okTally = x => x && Number.isInteger(x.n) && x.n >= 0 && Array.isArray(x.w) && x.w.length === G.MOST ? { n: x.n, w: x.w.map(count) } : null;
 const tallies = () => [...net.peers.values()].map(p => okTally(p.tally)).filter(Boolean).sort((a, b) => b.n - a.n);
@@ -268,7 +275,7 @@ function keepRoom() {
 function share() {
   if (!net.room) return;
   keepRoom();
-  net.room.presence({ v: 2, k: net.k, name: prefs.nick, chat: chat.out, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out, tally: net.tally }).catch(() => {});
+  net.room.presence({ v: 3, k: net.k, shape: prefs.shape, name: prefs.nick, chat: chat.out, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out, tally: net.tally }).catch(() => {});
 }
 function setGame(g, old = {}) {
   const n = g.slots.length, e = G.each(n), was = net.g;
@@ -276,7 +283,7 @@ function setGame(g, old = {}) {
   if (was && g.n === was.n + 1) net.tally = { n: net.tally.n, w: net.tally.w.map((v, i) => was.slots.includes(i) ? v : 0) };
   Object.assign(net, { g, h: g.slots.map((_, t) => cleanHist(old.h?.[t], e)), locks: g.slots.map(() => 0), out: {}, my: okAims(old.my, e) ? old.my.map(G.tidyAim) : null, lock: old.lock | 0 });
   takeOut(old.out); seat = g.slots.indexOf(net.slot); if (seat >= 0) net.lock = Math.max(net.lock, net.h[seat].length);
-  const st = G.newGame(g.seed, n);
+  const st = G.newGame(g.seed, n, g.shape);
   for (let a; G.result(st) === null && (a = gather(st));) G.playRound(st, a);
   begin(st, 'online');
 }
@@ -302,17 +309,18 @@ function check() {                  /* show my aims once all have locked, and pl
 }
 function lobby() {
   const n = Math.max(2, Math.min(G.MOST, present().length));
-  if (phase !== 'lobby' || s.players !== n) { game++; s = G.newGame(newSeed(), n); iceH = s.h; scene.clear(); cheer = null; slid = null; aims = allBlank(); spin = s.p.map(() => ({ wob: 0 })); active = drag = null; }
+  const host = present()[0], theirs = net.peers.get(host)?.shape, shape = host === net.slot ? prefs.shape : okShape(theirs) ? theirs : 'square';
+  if (phase !== 'lobby' || s.players !== n || s.shape !== shape) { game++; s = G.newGame(newSeed(), n, shape); iceH = s.h; scene.clear(); cheer = null; slid = null; aims = allBlank(); spin = s.p.map(() => ({ wob: 0 })); active = drag = null; }
   phase = 'lobby'; seat = present().indexOf(net.slot); hud(); prompt();
 }
-function startOnline() {
+function startOnline(shape = prefs.shape) {
   if (!net.room || present().length < 2) return;
-  setGame({ seed: newSeed(), n: (net.g?.n || 0) + 1, slots: present() }); share();
+  setGame({ seed: newSeed(), n: (net.g?.n || 0) + 1, slots: present(), shape }); share();
 }
 function carryOn() { for (const t of missing()) net.out[t] = s.round; hud(); prompt(); share(); check(); }
 function hear(list) {
   if (mode !== 'online' || !net.room) return;
-  const ps = list.map(x => x.presence).filter(p => p?.v === 2 && okSlot(p.slot) && typeof p.k === 'string');
+  const ps = list.map(x => x.presence).filter(p => p?.v === 3 && okSlot(p.slot) && typeof p.k === 'string');
   /* two people who joined at the same moment can pick the same place: one of them moves */
   if (net.lock === 0 && !net.g?.slots.includes(net.slot) && ps.some(p => p.slot === net.slot && p.k < net.k)) {
     const free = [1, 2, 3].find(i => !ps.some(p => p.slot === i));
@@ -327,7 +335,7 @@ function hear(list) {
   const best = tallies().find(x => !net.g || phase === 'over' || x.n < net.g.n); if (best && best.n > net.tally.n) { net.tally = best; news = true; }
   for (const p of ps) {
     if (!okG(p.g)) { behind ||= !!net.g; continue; }
-    const g = { seed: p.g.seed, n: p.g.n, slots: [...p.g.slots] };
+    const g = { seed: p.g.seed, n: p.g.n, slots: [...p.g.slots], shape: p.g.shape };
     if (newer(g, net.g)) { setGame(g, { h: p.h, out: p.out }); news = true; }
     if (!same(g, net.g)) { behind = true; continue; }
     const from = g.slots.indexOf(p.slot);
@@ -343,7 +351,7 @@ function hear(list) {
 async function enter(code, host, saved) {
   const turn = ++net.joining; $('#err').textContent = ''; await leave(turn);
   say('Connecting…');
-  const fail = why => { begin(G.newGame(newSeed()), 'cpu'); openSetup(why); };
+  const fail = why => { begin(G.newGame(newSeed(), 2, prefs.shape), 'cpu'); openSetup(why); };
   let room; try { room = await joinRoom(code); }
   catch { if (turn === net.joining) fail('Could not connect from this network. Try another wifi or mobile data.'); return; }
   if (turn !== net.joining) return room.leave();
@@ -397,28 +405,54 @@ $('#reset').onclick = () => {
 };
 $('#back').onclick = () => { $('#err').textContent = ''; pickKind(null); };
 function openSetup(err = '') { pickKind(err ? 'online' : null); $('#err').textContent = err; if ($('#end').open) $('#end').close(); if (!$('#setup').open) openCard('#setup'); }
-const offline = (m, players = 2) => { leave(); begin(G.newGame(newSeed(), players), m); };
+const offline = (m, players = 2) => { leave(); begin(G.newGame(newSeed(), players, prefs.shape), m); };
 $('#go').onclick = () => phase === 'lobby' ? startOnline() : lockIn();
-$('#start').onclick = startOnline; $('#skip').onclick = carryOn;
-$('#new').onclick = () => phase === 'lobby' && net.room ? showRoom() : openSetup(); $('#other').onclick = () => openSetup();
+$('#start').onclick = () => startOnline(); $('#skip').onclick = carryOn;
+/* online, between games: pick another iceberg without leaving the room */
+$('#new').onclick = $('#other').onclick = () => {
+  if (!net.room || (phase !== 'lobby' && (phase !== 'over' || present().length < 2))) return openSetup();
+  if (phase === 'over') { $('#end').close(); prefs.shape = net.g.shape; hud(); }
+  showRoom();
+};
 $('#invite').onclick = showRoom; $('#leaveRoom').onclick = () => { offline('cpu'); openSetup(); };
 /* no button is highlighted when these open, but Enter still presses the main one */
 for (const id of ['#pass', '#end']) $(id).onkeydown = e => { if (e.key === 'Enter' && !e.repeat && e.target === $(id)) { e.preventDefault(); $(id + ' .main').click(); } };
 $('#howBtn').onclick = () => { drawHowTo(document.querySelectorAll('#how canvas')); openCard('#how'); };
 $('#again').onclick = () => {
   $('#end').close();
-  if (mode === 'online') { if (present().length < 2) say('Everyone else has left. Press New game to play again.'); else startOnline(); }
-  else begin(G.newGame(newSeed(), s.players));
+  if (mode === 'online') { if (present().length < 2) say('Everyone else has left. Press New game to play again.'); else startOnline(net.g.shape); }
+  else begin(G.newGame(newSeed(), s.players, s.shape));
 };
 $('#passGo').onclick = () => $('#pass').close();
 $('#pass').addEventListener('close', () => { if (phase === 'pass') { seat = G.standing(s).find(t => t > seat); phase = 'aim'; hud(); prompt(); } });
 $('#setup').addEventListener('close', () => { if (phase === 'over') say('Press New game to play again.'); });
-for (const b of document.querySelectorAll('[data-level]')) b.onclick = () => { prefs.level = b.dataset.level; keep(); offline('cpu'); };
+/* the iceberg buttons: against the computer one tap starts the game, elsewhere it only chooses */
+for (const box of document.querySelectorAll('.shapes')) box.append(...SHAPES.map(shape => {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'shape'; b.dataset.shape = shape; b.append(document.createElement('canvas'), document.createElement('span'));
+  b.onclick = () => {
+    prefs.shape = shape; keep();
+    if (box.closest('[data-for=cpu]')) return offline('cpu');
+    if (phase === 'lobby' && net.room) { lobby(); share(); }
+    showShapes();
+  };
+  return b;
+}));
+function showShapes() {             /* the pictures match the number of players, as the shapes do */
+  for (const box of document.querySelectorAll('.shapes')) {
+    const n = box.closest('#room') ? Math.max(2, present().length) : box.closest('[data-for=local]') ? prefs.players || 2 : 2, starts = !!box.closest('[data-for=cpu]');
+    for (const b of box.children) {
+      if (!starts) b.setAttribute('aria-pressed', b.dataset.shape === prefs.shape);
+      if (b.dataset.n !== String(n)) { b.dataset.n = n; b.lastChild.textContent = shapeName(b.dataset.shape, n); drawShape(b.firstChild, b.dataset.shape, n); }
+    }
+  }
+}
+document.fonts?.load('86px "Lilita One"').then(() => { for (const b of document.querySelectorAll('.shape')) delete b.dataset.n; showShapes(); }).catch(() => {});
 const nameBoxes = [...document.querySelectorAll('#localF input')];
 function pickPlayers(n) {
   prefs.players = [2, 3, 4].includes(n) ? n : 2;
   for (const b of document.querySelectorAll('[data-players]')) b.setAttribute('aria-pressed', +b.dataset.players === prefs.players);
   nameBoxes.forEach((e, i) => { e.hidden = i >= prefs.players; });
+  showShapes();
 }
 for (const b of document.querySelectorAll('[data-players]')) b.onclick = () => { pickPlayers(+b.dataset.players); keep(); };
 nameBoxes.forEach((e, i) => { e.value = prefs.names[i]; });

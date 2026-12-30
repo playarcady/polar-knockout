@@ -2,12 +2,13 @@
    Online, both players run this on their own device and must get exactly the same answer,
    so it uses only + - * / and Math.sqrt (which every browser rounds the same way) and a fixed time step. */
 
+import { iceberg, onIce, holeAt } from './shapes.js';
+
 export const MOST = 4;          // players in one game
 export const each = n => n === 2 ? 4 : 3;   // penguins per player
 export const R = 10;            // penguin radius; the ice starts 200 across
 export const START = 100;       // half the width of the ice at the start
 export const SHRINK = 7;        // how much comes off each side after a round
-const CORNER = 0.45;            // corner radius, as a share of the half width
 export const FRICTION = 75;     // steady slowing on ice, units per second squared
 export const BOUNCE = 0.85;     // 1 would be a perfect billiard-ball bounce
 export const MAX_AIM = 115;     // the farthest a penguin can be sent
@@ -24,33 +25,25 @@ export function random(seed) {
   };
 }
 
-/* Is this point on ice of half width h? The ice is a square with round corners, or a circle when corner is 1. */
-export function onIce(x, y, h, corner = CORNER) {
-  if (h <= 0) return false;
-  const r = h * corner, dx = Math.abs(x) - (h - r), dy = Math.abs(y) - (h - r);
-  if (dx <= 0) return dy <= r;
-  if (dy <= 0) return dx <= r;
-  return dx * dx + dy * dy <= r * r;
-}
-
 /* Random but fair: player 1 gets random spots, and everyone else gets the same spots turned evenly round the middle.
-   Every distance to the edge and to an opponent is therefore the same for all. A square can't be turned by
-   thirds and still match itself, so three players get round ice. */
+   Every distance to the edge and to an opponent is therefore the same for all. The ice itself
+   matches when turned the same way (see shapes.js). */
 const TURN = { 2: [-1, 0], 3: [-0.5, 0.8660254037844386], 4: [0, 1] };   // cosine and sine of one player's turn
-export function newGame(seed, players = 2) {
-  const rnd = random(seed), gap = 2 * R + 6, n = each(players), corner = players === 3 ? 1 : CORNER, [c, d] = TURN[players];
+export function newGame(seed, players = 2, shape = 'square') {
+  const rnd = random(seed), gap = 2 * R + 6, n = each(players), ice = iceberg(shape, players, random(seed ^ 0x5bd1e995)), safe = START - 24, [c, d] = TURN[players];
   const turns = (x, y) => { const o = [[x, y]]; while (o.length < players) { const [a, b] = o[o.length - 1]; o.push([a * c - b * d, a * d + b * c]); } return o; };
   const apart = (a, b) => (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) >= gap * gap;
+  const hole = ice.hole ? holeAt(ice, START) + 14 : 0;
   for (;;) {
     const spots = [];
     for (let tries = 0; tries < 400 && spots.length < n; tries++) {
       const all = turns((rnd() * 2 - 1) * START, (rnd() * 2 - 1) * START);
-      if (onIce(...all[0], START - 24, corner) && all.slice(1).every(q => apart(all[0], q)) && spots.every(o => o.every(q => apart(all[0], q)))) spots.push(all);
+      if (all.every(q => onIce(...q, safe, ice) && q[0] * q[0] + q[1] * q[1] >= hole * hole) && all.slice(1).every(q => apart(all[0], q)) && spots.every(o => o.every(q => apart(all[0], q)))) spots.push(all);
     }
     if (spots.length < n) continue;
     const p = [];
     for (let team = 0; team < players; team++) for (const o of spots) p.push({ x: o[team][0], y: o[team][1], vx: 0, vy: 0, team, alive: true });
-    return { round: 0, h: START, corner, players, each: n, p };
+    return { round: 0, h: START, shape, ice, players, each: n, p };
   }
 }
 
@@ -118,7 +111,7 @@ export function step(s, dt = STEP, on) {
 
 function sink(s, on) {
   s.p.forEach((p, i) => {
-    if (p.alive && !onIce(p.x, p.y, s.h, s.corner)) { p.alive = false; on?.('fall', { i, x: p.x, y: p.y, vx: p.vx, vy: p.vy }); }
+    if (p.alive && !onIce(p.x, p.y, s.h, s.ice)) { p.alive = false; on?.('fall', { i, x: p.x, y: p.y, vx: p.vx, vy: p.vy }); }
   });
 }
 

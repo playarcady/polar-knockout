@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../js/physics.js';
+import { SHAPES, iceberg, onIce, holeAt } from '../js/shapes.js';
 import { plan } from '../js/ai.js';
 
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ''} ${a} vs ${b}`);
 const body = (x, y, team) => ({ x, y, vx: 0, vy: 0, team, alive: true });
-const lone = (...p) => ({ round: 0, h: 100, corner: 0.45, players: 2, each: 4, p });
+const lone = (...p) => ({ round: 0, h: 100, ice: iceberg('square', 2), players: 2, each: 4, p });
 const aims = (...a) => [a, []];
 const rndAims = r => Array.from({ length: 4 }, () => G.tidyAim([(r() * 2 - 1) * 1700, (r() * 2 - 1) * 1700]));
 
@@ -17,7 +18,7 @@ test('starts are random, spaced out, safe and exactly mirrored', () => {
     seen.add(s.p[0].x);
     for (let i = 0; i < 4; i++) {
       assert.equal(s.p[i].x, -s.p[i + 4].x); assert.equal(s.p[i].y, -s.p[i + 4].y);
-      assert.ok(G.onIce(s.p[i].x, s.p[i].y, G.START - 24));
+      assert.ok(onIce(s.p[i].x, s.p[i].y, G.START - 24, s.ice));
     }
     for (let i = 0; i < 8; i++) for (let j = 0; j < i; j++)
       assert.ok(Math.hypot(s.p[i].x - s.p[j].x, s.p[i].y - s.p[j].y) >= 2 * G.R + 6 - 1e-9);
@@ -97,7 +98,7 @@ test('three and four player starts are turned evenly, spaced, safe, and finish w
     s.p.forEach((p, i) => {
       const q = s.p[(i + 3) % s.p.length];
       near(q.x, p.x * Math.cos(t) - p.y * Math.sin(t), 1e-9); near(q.y, p.x * Math.sin(t) + p.y * Math.cos(t), 1e-9);
-      assert.ok(G.onIce(p.x, p.y, G.START - 23.999, s.corner));
+      assert.ok(onIce(p.x, p.y, G.START - 23.999, s.ice));
       for (let j = 0; j < i; j++) assert.ok(Math.hypot(p.x - s.p[j].x, p.y - s.p[j].y) >= 2 * G.R + 5.999);
     });
     while (G.result(s) === null) { G.playRound(s, Array.from({ length: n }, () => rndAims(r))); assert.ok(s.round < 16); }
@@ -120,17 +121,60 @@ test('bad or oversized aims are made safe', () => {
   const [x, y] = G.tidyAim([9e5, 9e5]); assert.ok(Math.hypot(x, y) <= G.MAX_AIM * 10);
 });
 
-test('harder computer players beat easier ones', async () => {
-  const match = async (a, b, n) => {
-    let w = 0, rounds = 0;
-    for (let k = 0; k < n; k++) {
-      const r = G.random(k + 100), s = G.newGame(k), flip = k % 2;
-      while (G.result(s) === null) { const A = await plan(s, flip, a, r), B = await plan(s, 1 - flip, b, r); G.playRound(s, flip ? [B, A] : [A, B]); }
-      const o = G.result(s); w += o === 'draw' ? 0.5 : o === flip ? 1 : 0; rounds += s.round;
+test('every shape matches when turned from seat to seat, fits the screen, and is wide enough to stand on', () => {
+  for (const shape of SHAPES) for (const n of [2, 3, 4]) for (let k = 0; k < (shape === 'random' ? 200 : 1); k++) {
+    const ice = iceberg(shape, n, G.random(k)), t = 2 * Math.PI / n, r = G.random(k + 1);
+    assert.ok(ice.p.every(([x, y]) => Math.abs(x) <= 1 && Math.abs(y) <= 1));
+    assert.ok(Math.sqrt(ice.near) > 0.35, shape + n + ' ' + Math.sqrt(ice.near));
+    let differ = 0;
+    for (let q = 0; q < 400; q++) {
+      const x = r() * 220 - 110, y = r() * 220 - 110;
+      if (onIce(x, y, 100, ice) !== onIce(x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t), 100, ice)) differ++;
     }
-    return { w: w / n, rounds: rounds / n };
-  };
-  const t = performance.now(), hm = await match('hard', 'medium', 60), me = await match('medium', 'easy', 40);
-  console.log('hard v medium', hm, 'medium v easy', me, Math.round(performance.now() - t) + 'ms');
-  assert.ok(hm.w > 0.5); assert.ok(me.w > 0.5);
+    assert.equal(differ, 0, shape + n);
+  }
+});
+
+test('every shape gives fair, safe starts for two, three and four, and every game ends', () => {
+  const r = G.random(6);
+  for (const shape of SHAPES) for (const n of [2, 3, 4]) for (let seed = 0; seed < 60; seed++) {
+    const s = G.newGame(seed, n, shape), e = s.each, t = 2 * Math.PI / n;
+    s.p.forEach((p, i) => {
+      const q = s.p[(i + e) % s.p.length];
+      near(q.x, p.x * Math.cos(t) - p.y * Math.sin(t), 1e-9); near(q.y, p.x * Math.sin(t) + p.y * Math.cos(t), 1e-9);
+      assert.ok(onIce(p.x, p.y, G.START, s.ice) && onIce(p.x, p.y, G.START - G.SHRINK, s.ice), 'nobody is lost to the first shrink');
+      for (let j = 0; j < i; j++) assert.ok(Math.hypot(p.x - s.p[j].x, p.y - s.p[j].y) >= 2 * G.R + 5.999);
+    });
+    const again = G.newGame(seed, n, shape); assert.deepEqual(again, s);
+    while (G.result(s) === null) { G.playRound(s, Array.from({ length: n }, () => rndAims(r))); assert.ok(s.round < 16); }
+  }
+});
+
+test('no seat has an advantage on a random shape', () => {
+  const r = G.random(8), neg = v => v.map(([x, y]) => [-x, -y]);
+  for (let seed = 0; seed < 150; seed++) {
+    const a = rndAims(r), b = rndAims(r), s = G.playRound(G.newGame(seed, 2, 'random'), [a, b]), t = G.playRound(G.newGame(seed, 2, 'random'), [neg(b), neg(a)]);
+    for (let i = 0; i < 4; i++) assert.equal(s.p[i].alive, t.p[i + 4].alive, 'seed ' + seed);
+  }
+});
+
+test('the hole in the ring is sea', () => {
+  const s = { ...lone(body(50, 0, 0), body(-60, 0, 1)), ice: iceberg('ring', 2) };
+  assert.ok(!onIce(0, 0, 100, s.ice)); assert.ok(holeAt(s.ice, 50) > holeAt(s.ice, 100));
+  G.launch(s, aims([500, 0].map(v => -v))); while (G.step(s));
+  assert.equal(s.p[0].alive, false);
+});
+
+test('the computer plays sensibly on every shape', async () => {
+  let won = 0, games = 0, slow = 0;
+  for (const shape of SHAPES) for (let k = 0; k < 8; k++) {
+    const r = G.random(k + 100), s = G.newGame(k, 2, shape), flip = k % 2;
+    while (G.result(s) === null) {
+      const t = performance.now(), A = await plan(s, flip, r), B = rndAims(r).map(([x, y]) => [x * 0.3, y * 0.3]).map(G.tidyAim);
+      slow = Math.max(slow, performance.now() - t); G.playRound(s, flip ? [B, A] : [A, B]);
+    }
+    games++; const o = G.result(s); won += o === 'draw' ? 0.5 : o === flip ? 1 : 0;
+  }
+  console.log(`computer won ${won} of ${games}, slowest turn ${Math.round(slow)}ms`);
+  assert.ok(won / games > 0.85);
 });

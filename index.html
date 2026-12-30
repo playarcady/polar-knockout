@@ -61,7 +61,7 @@
     <button class="pic" data-kind="cpu"><canvas></canvas>Computer</button><button class="pic" data-kind="online"><canvas></canvas>Online</button><button class="pic" data-kind="local"><canvas></canvas>Pass &amp; Play</button>
   </div>
   <div data-for="cpu" hidden>
-    <div class="acts"><button class="btn" data-level="easy">Easy</button><button class="btn" data-level="medium">Medium</button><button class="btn" data-level="hard">Hard</button></div>
+    <div class="shapes"></div>
   </div>
   <div data-for="online" hidden>
     <input class="name" id="nick" maxlength="14" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Your name" aria-label="Your name">
@@ -70,7 +70,8 @@
     <form id="joinF" class="acts"><input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter code" aria-label="Room code"><button class="btn">Join</button></form>
   </div>
   <div data-for="local" hidden>
-<div class="acts one"><button class="btn" data-players="2">2 players</button><button class="btn" data-players="3">3 players</button><button class="btn" data-players="4">4 players</button></div>
+    <div class="acts one"><button class="btn" data-players="2">2 players</button><button class="btn" data-players="3">3 players</button><button class="btn" data-players="4">4 players</button></div>
+    <div class="shapes"></div>
     <form id="localF"><div class="names"><input class="name t0" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Player 1" aria-label="Player 1’s name"><input class="name t1" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Player 2" aria-label="Player 2’s name"><input class="name t2" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Player 3" aria-label="Player 3’s name"><input class="name t3" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Player 4" aria-label="Player 4’s name"></div><button class="btn main">Start game</button></form>
   </div>
   <button class="link" id="reset" hidden>Reset scores</button>
@@ -82,6 +83,7 @@
   <h2>Play online</h2>
   <p class="code" id="roomCode"></p>
   <p id="who" role="status"></p>
+  <div class="shapes"></div>
   <div class="acts"><button class="btn" id="copy">Copy invite link</button><button class="btn main" id="start">Start game</button></div>
   <button class="link" id="leaveRoom">Leave room</button>
 </dialog>

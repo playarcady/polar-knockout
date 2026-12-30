@@ -1,5 +1,6 @@
 /* Everything on the canvas. World units come from physics.js; the camera leans back a little, so up-down is squashed. */
 import { R, SHRINK, START } from './physics.js';
+import { iceberg, holeAt, onIce } from './shapes.js';
 
 const TILT = 0.84, THICK = 11, DROP = 0.42, SWIM = 2.1;   // seconds to fall in, and until a swimmer is out of view
 const DAY = {
@@ -20,6 +21,20 @@ export const TEAM = [
 ];
 
 const wobble = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+
+/* The outline of a block of ice, exactly where the physics says the edge is. X and Y turn world units into pixels.
+   With `deep`, the sides that face us are added, reaching down that many pixels. */
+function trace(c, ice, h, X, Y, inset = 0, deep = 0) {
+  const o = holeAt(ice, h) + inset, a = h - inset, rings = [ice.p.map(([x, y]) => [X(x * a), Y(y * a)])];
+  if (ice.hole) rings.push(ice.p.map(([x, y]) => [X(x * o), Y(y * o)]).reverse());
+  c.beginPath();
+  for (const p of rings) { p.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); }
+  if (deep) for (const p of rings) p.forEach(([x, y], i) => {
+    const [u, v] = p[(i + 1) % p.length];
+    if (u < x) { c.moveTo(x, y); c.lineTo(x, y + deep); c.lineTo(u, v + deep); c.lineTo(u, v); c.closePath(); }
+  });
+}
+const hasIce = (ice, h) => h > holeAt(ice, h) + 1;
 
 /* One penguin standing with its feet at (x, y); s is its radius in pixels. */
 export function penguin(c, x, y, s, team, o = {}) {
@@ -133,27 +148,26 @@ export class Scene {
     berg(w * 0.1, hor + 8, s, false); berg(w * 0.9, hor + 12, s * 1.15, true); if (w > 760) { berg(w * 0.27, hor + 2, s * 0.45, true); berg(w * 0.79, hor + 2, s * 0.4, false); }
   }
 
-  slab(h, grow = 0, deep = 0, up = 0) {     /* the outline of ice of half width h, exactly where the physics says the edge is */
-    const c = this.c, k = this.k, a = (h + grow) * k, r = Math.max(0, (h * this.corner + grow) * k);
-    c.beginPath(); c.roundRect(this.cx - a, this.cy - a * TILT + up, 2 * a, 2 * a * TILT + deep, [{ x: r, y: r * TILT }]);
-  }
+  slab(h, inset = 0, deep = 0) { trace(this.c, this.ice, h, x => this.X(x), y => this.Y(y), inset, deep); }
 
   splash(x, y) {
     this.rings.push({ x, y, t: 0 });
     for (let i = 0; i < 18; i++) { const a = wobble(i + x) * 6.3, v = 14 + wobble(i + y) * 34; this.bits.push({ x, y, z: 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 50 + wobble(i * 3) * 75, r: 0.8 + wobble(i * 7) * 1.7, t: 0, life: 0.9, water: true }); }
   }
-  crumble(h, corner) {                              /* lumps breaking off all round the edge */
+  crumble(h, ice) {                                 /* lumps breaking off all round the edge */
     const n = 34;
     for (let i = 0; i < n; i++) {
-      const a = i / n * 6.283, q = corner === 1 ? h : Math.pow(Math.abs(Math.cos(a)) ** 5 + Math.abs(Math.sin(a)) ** 5, -0.2) * h, x = Math.cos(a) * q, y = Math.sin(a) * q;
-      this.bits.push({ x, y, z: 0, vx: Math.cos(a) * (7 + wobble(i) * 14), vy: Math.sin(a) * (7 + wobble(i + 9) * 14), vz: 0, r: 2.6 + wobble(i * 5) * 3, t: 0, life: 1.5 + wobble(i) * 0.8, water: false, turn: wobble(i * 2) * 6 });
+      const [px, py] = ice.p[Math.floor(i / n * ice.p.length)], l = Math.hypot(px, py), ux = px / l, uy = py / l;
+      this.bits.push({ x: px * h, y: py * h, z: 0, vx: ux * (7 + wobble(i) * 14), vy: uy * (7 + wobble(i + 9) * 14), vz: 0, r: 2.6 + wobble(i * 5) * 3, t: 0, life: 1.5 + wobble(i) * 0.8, water: false, turn: wobble(i * 2) * 6 });
     }
   }
   /* Up the screen is away from us, so off the far edge most of the motion has to be downward or it looks like a jump. */
   fallIn(p, i, o) {
-    const v = Math.hypot(p.vx, p.vy), l = Math.max(Math.abs(p.x), Math.abs(p.y)) || 1, ux = v > 8 ? p.vx / v : p.x / l, uy = v > 8 ? p.vy / v : p.y / l;
-    this.swim.push({ x: p.x, y: p.y, vx: ux * Math.max(20, v), vy: Math.max(-14, uy * Math.max(20, v)), ux, uy, t: 0, team: p.team, i, wet: false, lean: o?.lean || 0 });
+    const hole = this.inHole(p), out = hole ? -1 : 1;     /* into the ring's hole is towards the middle */
+    const v = Math.hypot(p.vx, p.vy), l = Math.max(Math.abs(p.x), Math.abs(p.y)) || 1, ux = v > 8 ? p.vx / v : out * p.x / l, uy = v > 8 ? p.vy / v : out * p.y / l;
+    this.swim.push({ x: p.x, y: p.y, vx: ux * Math.max(20, v), vy: Math.max(-14, uy * Math.max(20, v)), ux, uy, t: 0, team: p.team, i, wet: false, hole, lean: o?.lean || 0 });
   }
+  inHole(p) { return !!this.ice?.hole && Math.hypot(p.x, p.y) < holeAt(this.ice, this.h); }
   clear() { this.bits = []; this.rings = []; this.swim = []; }
 
   tick(dt, onSplash) {
@@ -161,8 +175,11 @@ export class Scene {
     this.bits = this.bits.filter(b => b.t < b.life);
     for (const r of this.rings) r.t += dt; this.rings = this.rings.filter(r => r.t < 1.3);
     for (const s of this.swim) {
-      s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt;
-      if (!s.wet && s.t > DROP) { s.wet = true; s.vx = s.ux * 36; s.vy = s.uy * 36; this.splash(s.x, s.y); onSplash?.(); }
+      s.t += dt;
+      /* never slide back under the ice: stop at the far side of a gap */
+      const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt, l = Math.hypot(s.vx, s.vy) || 1, room = s.wet ? R * 0.8 : 0;
+      if (this.ice && onIce(nx + s.vx / l * room, ny + s.vy / l * room, this.h, this.ice)) s.vx = s.vy = 0; else { s.x = nx; s.y = ny; }
+      if (!s.wet && s.t > DROP) { s.wet = true; s.vx = s.hole ? -s.x * 1.2 : s.ux * 36; s.vy = s.hole ? -s.y * 1.2 : s.uy * 36; this.splash(s.x, s.y); onSplash?.(); }
       if (s.wet) { const f = 1 - 1.1 * dt; s.vx *= f; s.vy *= f; }
     }
     this.swim = this.swim.filter(s => s.t < SWIM);
@@ -186,7 +203,7 @@ export class Scene {
 
   /* v: { state, t, iceH, aims: one list per player, or null for hidden, mine, active, spin, reveal, showNext } */
   draw(v) {
-    this.corner = v.state.corner;
+    this.ice = v.state.ice; this.h = v.state.h;
     const { c, k, P } = this, s = v.state, h = v.iceH, t = this.still ? 0 : v.t;
     c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.back, 0, 0); c.scale(this.d, this.d);
     /* waves */
@@ -196,7 +213,10 @@ export class Scene {
       c.lineWidth = 1.2 + near; c.beginPath(); c.moveTo(x - l, y); c.quadraticCurveTo(x - l / 2, y - 4 * near, x, y); c.quadraticCurveTo(x + l / 2, y - 4 * near, x + l, y); c.stroke();
     }
     const shift = this.shake > 0 && !this.still ? Math.sin(v.t * 70) * this.shake * 3 : 0; c.translate(shift, 0);
-    const behind = o => o.y < 0 && Math.abs(o.y) > Math.abs(o.x) * 0.8;
+    /* where the ice is, seen from something in the water: nearer to us, farther away, or both (in a gap) */
+    const beside = (o, d) => { for (let y = o.y + d; Math.abs(y) < START; y += d) if (onIce(o.x, y, h, s.ice)) return true; return false; };
+    const place = o => beside(o, 5) ? beside(o, -5) ? 'gap' : 'behind' : 'front';
+    const behind = o => place(o) === 'behind', swim = this.swim.map(q => [q, place(q)]);
     const ring = r => { c.strokeStyle = P.wave; c.lineWidth = 2.5 * (1.3 - r.t); c.beginPath(); c.ellipse(this.X(r.x), this.Y(r.y) + THICK * k * 0.8, (8 + r.t * 30) * k, (8 + r.t * 30) * k * 0.4, 0, 0, 7); c.stroke(); };
     const bit = b => {
       const x = this.X(b.x), y = this.Y(b.y) - b.z * k + (b.water ? THICK * k * 0.6 : THICK * k * Math.min(0.75, b.t * 2.5)), r = b.r * k; c.globalAlpha = Math.min(1, (b.life - b.t) * 2);
@@ -204,21 +224,27 @@ export class Scene {
       else { c.save(); c.translate(x, y); c.rotate(b.turn); c.fillStyle = P.side[0]; c.beginPath(); c.moveTo(-r, r * 0.5); c.lineTo(-r * 0.5, -r * 0.7); c.lineTo(r * 0.7, -r * 0.6); c.lineTo(r, r * 0.4); c.lineTo(0, r * 0.8); c.fill(); c.fillStyle = P.ice[0]; c.beginPath(); c.moveTo(-r * 0.8, r * 0.1); c.lineTo(-r * 0.4, -r * 0.7); c.lineTo(r * 0.7, -r * 0.6); c.lineTo(r * 0.4, r * 0.1); c.fill(); c.restore(); }
       c.globalAlpha = 1;
     };
-    this.rings.filter(behind).forEach(ring); this.swim.filter(behind).forEach(q => this.swimmer(q, v.t)); this.bits.filter(behind).forEach(bit);
+    const far = this.bits.map(behind);
+    this.rings.forEach(ring); for (const [q, w] of swim) if (w === 'behind') this.swimmer(q, v.t); this.bits.filter((_, i) => far[i]).forEach(bit);
 
     /* the block of ice */
-    if (h > 0) {
+    if (hasIce(s.ice, h)) {
       const T = THICK * k, top = this.cy - h * k * TILT, bot = this.cy + h * k * TILT;
-      const base = grow => { this.slab(h, grow, 0, T); };          /* where the block meets the water */
-      base(0); c.save(); c.translate(0, 3.5 * k); c.fillStyle = P.deep; c.fill(); c.restore();
-      base(0); c.strokeStyle = P.foam; c.lineWidth = 1.5 * k; c.stroke();
-      this.slab(h, 0, T); let g = c.createLinearGradient(0, bot - h * s.corner * k * TILT * 0.5, 0, bot + T); g.addColorStop(0, P.side[0]); g.addColorStop(1, P.side[1]); c.fillStyle = g; c.fill();
+      this.slab(h, 0, T); c.save(); c.translate(0, 3.5 * k); c.fillStyle = P.deep; c.fill(); c.restore();
+      c.lineJoin = 'round'; c.strokeStyle = P.foam; c.lineWidth = 3 * k; c.stroke();     /* foam: only the outer half shows */
+      let g = c.createLinearGradient(0, bot - h * k * TILT * 0.22, 0, bot + T); g.addColorStop(0, P.side[0]); g.addColorStop(1, P.side[1]); c.fillStyle = g; c.fill();
       this.slab(h); g = c.createLinearGradient(0, top, 0, bot); g.addColorStop(0, P.ice[0]); g.addColorStop(1, P.ice[1]); c.fillStyle = g; c.fill();
       c.save(); c.clip(); c.strokeStyle = P.scratch; c.lineWidth = 1.4;
       for (let i = 0; i < 15; i++) { const x = this.X((wobble(i + 0.2) * 2 - 1) * 92), y = this.Y((wobble(i + 0.6) * 2 - 1) * 92), l = (8 + wobble(i) * 20) * k; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + l * 0.5, y - l * 0.28, x + l, y - l * 0.3); c.stroke(); }
       c.restore();
-      this.slab(h, -0.6); c.strokeStyle = P.rim; c.lineWidth = 1.6 * k * 0.8; c.stroke();
-      if (v.showNext && s.h > SHRINK) { this.slab(s.h - SHRINK); c.setLineDash([5 * k * 0.8, 4.5 * k * 0.8]); c.strokeStyle = P.next; c.lineWidth = 1.5; c.stroke(); c.setLineDash([]); }
+      this.slab(h, 0.6); c.strokeStyle = P.rim; c.lineWidth = 1.6 * k * 0.8; c.stroke();
+      if (v.showNext && hasIce(s.ice, s.h - SHRINK)) { this.slab(s.h - SHRINK); c.setLineDash([5 * k * 0.8, 4.5 * k * 0.8]); c.strokeStyle = P.next; c.lineWidth = 1.5; c.stroke(); c.setLineDash([]); }
+    }
+    /* swimmers in a gap: the ice nearer to us hides whatever is behind it */
+    for (const [q, w] of swim) if (w === 'gap') {
+      const line = Math.round(this.Y(q.y) * this.d) / this.d, big = 4000;
+      c.save(); c.beginPath(); c.rect(-big, line - big, 2 * big, big); c.clip(); this.swimmer(q, v.t); c.restore();
+      c.save(); c.beginPath(); c.rect(-big, line, 2 * big, big); c.clip(); if (hasIce(s.ice, h)) { this.slab(h); c.rect(-big, -big, 2 * big, 2 * big); c.clip('evenodd'); } this.swimmer(q, v.t); c.restore();
     }
     /* standing room: the exact circle that bumps */
     const up = s.p.map((p, i) => ({ p, i })).filter(q => q.p.alive).sort((a, b) => a.p.y - b.p.y);
@@ -240,7 +266,7 @@ export class Scene {
         blink: !this.still && (v.t + i * 1.31) % 4.3 < 0.13, hop: v.cheer === p.team && !this.still ? Math.abs(Math.sin(v.t * 6 + i)) * 7 * k : 0 });
     }
     for (const { p, i } of up) { const a = aimOf(i); if (a && (a[0] || a[1])) this.arrow(p, a, p.team, v.grow ?? 1); }
-    this.rings.filter(r => !behind(r)).forEach(ring); this.swim.filter(q => !behind(q)).forEach(q => this.swimmer(q, v.t)); this.bits.filter(b => !behind(b)).forEach(bit);
+    for (const [q, w] of swim) if (w === 'front') this.swimmer(q, v.t); this.bits.filter((_, i) => !far[i]).forEach(bit);
   }
 
   arrow(p, a, team, grow) {                 /* the tip is where the penguin would stop if nothing got in the way */
@@ -251,4 +277,14 @@ export class Scene {
     c.beginPath(); [pt(st, -w * 0.55), pt(l - hd, -w), pt(l - hd, -w * 2.5), pt(l, 0), pt(l - hd, w * 2.5), pt(l - hd, w), pt(st, w * 0.55)].forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
     c.lineJoin = 'round'; c.strokeStyle = '#fff'; c.lineWidth = 3.5; c.stroke(); c.fillStyle = T.main; c.fill();
   }
+}
+
+/* The little pictures on the shape buttons */
+const looks = {};
+export function drawShape(cv, shape, players) {
+  cv.width = 220; cv.height = 180; const c = cv.getContext('2d'), ice = looks[shape + players] ||= iceberg(shape, players, () => (looks.n = ((looks.n ?? 3) * 7 + 3) % 11) / 10);
+  const X = x => 110 + x * 0.84, Y = y => 82 + y * 0.84 * TILT;
+  trace(c, ice, 100, X, Y, 0, 13); c.fillStyle = '#86b9cf'; c.fill();
+  trace(c, ice, 100, X, Y); c.fillStyle = '#f4fbfe'; c.fill();
+  if (shape === 'random') { c.fillStyle = '#1d6f86'; c.font = '86px "Lilita One",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', 110, 86); }
 }
