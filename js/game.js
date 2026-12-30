@@ -1,9 +1,11 @@
 /* The game itself: aiming, turns, the computer, and online rooms. */
 import * as G from './physics.js';
 import { plan } from './ai.js';
-import { Scene, penguin } from './draw.js';
+import { Scene, penguin, TEAM } from './draw.js';
 import { sound, play, wake } from './sound.js';
 import { joinRoom } from './net.js';
+import { makeChat } from './chat.js';
+import { drawHowTo } from './howto.js';
 
 const $ = s => document.querySelector(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -12,6 +14,10 @@ const save = (box, k, v) => { try { box.setItem('pk-' + k, JSON.stringify(v)); }
 const prefs = { sound: true, level: 'medium', theme: null, ...load(localStorage, 'prefs') };
 const keep = () => save(localStorage, 'prefs', prefs);
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+/* names people type: tidied here, and always escaped before they go into the page */
+const tidyName = t => typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '';
+const esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+prefs.nick = tidyName(prefs.nick); prefs.names = Array.from({ length: G.MOST }, (_, i) => tidyName(prefs.names?.[i]));
 const blank = () => G.noAims(s), allBlank = () => Array.from({ length: s.players }, blank);
 
 const cv = $('#ice'), scene = new Scene(cv);
@@ -27,10 +33,13 @@ let spin = [], cheer = null, grow = 1, acc = 0, slid = null;
    Wins are kept on this device for each computer level and for each number of players passing the screen.
    Online they belong to the room: see net.tally. */
 let record = load(localStorage, 'record') || {};
-const recordKey = () => mode === 'cpu' ? 'cpu ' + prefs.level : 'pass ' + s.players;
+/* Pass and play scores follow the people, whatever order they sit in: kept in alphabetical order of name. */
+const group = () => names().map(n => n.toLowerCase()).sort();
+const recordKey = () => mode === 'cpu' ? 'cpu ' + prefs.level : 'pass ' + (group().every((n, i) => n === 'player ' + (i + 1)) ? s.players : group().join(', '));
+const recordAt = t => mode === 'cpu' ? t : group().indexOf(names()[t].toLowerCase());
 const count = v => Number.isInteger(v) && v > 0 ? v : 0;
 function wins() {                   /* one number per player, or null before anyone has won */
-  const w = Array.from({ length: s.players }, (_, t) => count(mode === 'online' ? net.tally.w[(net.g?.slots || present())[t]] : record[recordKey()]?.[t]));
+  const w = Array.from({ length: s.players }, (_, t) => count(mode === 'online' ? net.tally.w[(net.g?.slots || present())[t]] : record[recordKey()]?.[recordAt(t)]));
   return w.some(Boolean) ? w : null;
 }
 const ahead = w => { if (!w) return -1; const top = Math.max(...w); return w.filter(v => v === top).length === 1 ? w.indexOf(top) : -1; };   /* level scores: nobody */
@@ -40,18 +49,25 @@ function addWin(t) {
     if (best) net.tally = best;
     else if (net.tally.n < net.g.n) { net.tally = { n: net.g.n, w: [...net.tally.w] }; if (t !== 'draw') net.tally.w[net.g.slots[t]]++; }
     share();
-  } else if (t !== 'draw') { const w = Array.from({ length: s.players }, (_, i) => count(record[recordKey()]?.[i])); w[t]++; record[recordKey()] = w; save(localStorage, 'record', record); }
+  } else if (t !== 'draw') { const w = Array.from({ length: s.players }, (_, i) => count(record[recordKey()]?.[i])); w[recordAt(t)]++; record[recordKey()] = w; save(localStorage, 'record', record); }
 }
 const CROWN = '<svg class="crown" viewBox="0 0 44 32" role="img" aria-label="in the lead"><path d="M5 27 2.5 9.5 13 16.5 22 3.5l9 13 10.5-7L39 27q-17 3.5-34 0Z"/></svg>';
 
 /* ---------- words ---------- */
 const names = () => {
   if (mode === 'cpu') return ['You', 'Computer'];
-  if (mode === 'online' && s.players === 2 && seat >= 0) return seat ? ['Friend', 'You'] : ['You', 'Friend'];
-  return Array.from({ length: s.players }, (_, t) => mode === 'online' && t === seat ? 'You' : 'Player ' + (t + 1));
+  const n = Array.from({ length: s.players }, (_, t) => {
+    if (mode === 'local') return prefs.names[t] || 'Player ' + (t + 1);
+    if (t === seat) return prefs.nick || 'You';
+    return net.names[(net.g?.slots || present())[t]] || (s.players === 2 && seat >= 0 ? 'Friend' : 'Player ' + (t + 1));
+  });
+  if (mode === 'local') n.forEach((x, t) => { for (let k = 2; n.slice(0, t).some(y => y.toLowerCase() === n[t].toLowerCase()); k++) n[t] = x + ' ' + k; });   /* two Sams: Sam and Sam 2 */
+  return n;
 };
 const say = t => { $('#msg').textContent = t; };
+const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 function hud() {
+  chat.turnOn(mode === 'online' && !!net.room && Object.keys(net.names).some(i => +i !== net.slot && net.seen.has(+i)));
   const box = $('#top .score'), n = s.players, round = $('#round'), many = n > 2;
   box.querySelectorAll('.side').forEach(e => e.remove());
   box.classList.toggle('many', many); box.style.setProperty('--n', n);
@@ -59,7 +75,7 @@ function hud() {
   names().forEach((name, t) => {
     const el = document.createElement('div'), left = G.alive(s, t);
     el.className = 'side t' + t; el.setAttribute('role', 'group'); el.setAttribute('aria-label', `${name}: ${left} of ${s.each} penguins on the ice${won ? `, ${won[t]} ${won[t] === 1 ? 'win' : 'wins'}` : ''}`);
-    el.innerHTML = `<span class="who">${t === top ? CROWN : ''}<span>${name}</span>${won ? `<b>${won[t]}</b>` : ''}</span><span class="pips">${Array.from({ length: s.each }, (_, i) => `<i class="${i < left ? '' : 'gone'}"></i>`).join('')}</span>`;
+    el.innerHTML = `<span class="who">${t === top ? CROWN : ''}<span>${esc(name)}</span>${won ? `<b>${won[t]}</b>` : ''}</span><span class="pips">${Array.from({ length: s.each }, (_, i) => `<i class="${i < left ? '' : 'gone'}"></i>`).join('')}</span>`;
     if (t && !many) round.after(el); else round.before(el);
   });
   const lobby = phase === 'lobby', here = present().length;
@@ -70,20 +86,21 @@ function hud() {
   $('#go').disabled = lobby ? here < 2 : phase !== 'aim';
   $('#go').textContent = lobby ? 'Start game' : mode === 'local' && G.standing(s).some(t => t > seat) ? 'Done aiming' : 'Launch';
   $('#start').hidden = !(lobby && leader()); $('#start').disabled = here < 2;
-  $('#who').textContent = here < 2 ? 'Waiting for friends to join.' : `${here} players are here.`;
+  $('#who').textContent = here < 2 ? 'Waiting for friends to join.' : `${list(names())} are here.`;
 }
+const friend = first => { const n = names()[1 - seat]; return n === 'Friend' ? (first ? 'Your friend' : 'your friend') : n; };
 function prompt() {
   const away = mode === 'online' && phase !== 'lobby' && phase !== 'over' ? missing() : [];
-  const lost = () => say(`${away.map(t => names()[t]).join(' and ')} dropped out. The game waits for them.`.replace('Friend', 'Your friend'));
+  const lost = () => say(`${list(away.map(t => names()[t]))} dropped out. The game waits for them.`.replace(/^Friend /, 'Your friend '));
   if (phase === 'lobby') {
     const n = present().length;
     say(leader() ? n < 2 ? 'Waiting for friends to join.' : `${n} players are here. Start when everyone’s in.` : `${n} players are here. Waiting for the host to start.`);
   } else if (phase === 'aim') {
     if (away.length) lost();
-    else if (mode === 'online' && s.round && others().length && others().every(t => net.locks[t] > s.round)) say(s.players === 2 ? 'Your friend is ready.' : 'Everyone else is ready.');
-    else if (mode === 'local') say(`Player ${seat + 1}, drag your penguins to aim.`);
+    else if (mode === 'online' && s.round && others().length && others().every(t => net.locks[t] > s.round)) say(s.players === 2 ? `${friend(true)} is ready.` : 'Everyone else is ready.');
+    else if (mode === 'local') say(`${names()[seat]}, drag your penguins to aim.`);
     else say('Drag your penguins to aim.');
-  } else if (phase === 'wait') { if (away.length) lost(); else say(mode === 'cpu' ? 'The computer is still thinking…' : `You’re all set. Waiting for ${s.players === 2 ? 'your friend' : 'the others'}…`); }
+  } else if (phase === 'wait') { if (away.length) lost(); else say(mode === 'cpu' ? 'The computer is still thinking…' : `You’re all set. Waiting for ${s.players === 2 ? friend() : 'the others'}…`); }
   else if (phase === 'watch') { if (away.length) lost(); else say(seat < 0 ? 'You’re in for the next game. Watch this one!' : G.alive(s, seat) ? 'They carried on without you. You’re back in next game.' : 'You’re out, so enjoy the show.'); }
 }
 
@@ -107,7 +124,7 @@ async function lockIn() {
   const next = mode === 'local' ? G.standing(s).find(t => t > seat) : undefined;
   if (next !== undefined) {
     phase = 'pass'; hud(); say('');
-    $('#passH').textContent = `Player ${next + 1}’s turn to aim`; $('#passP').textContent = 'Pass the screen over. Earlier aims are hidden until launch.'; $('#pass').showModal(); return;
+    $('#passH').textContent = `${names()[next]}’s turn to aim`; $('#passP').textContent = 'Pass the screen over. Earlier aims are hidden until launch.'; $('#pass').showModal(); return;
   }
   if (mode === 'online') { net.my = aims[seat].map(G.tidyAim); net.lock = s.round + 1; phase = 'wait'; hud(); prompt(); share(); check(); return; }
   if (mode === 'cpu') { phase = 'wait'; hud(); prompt(); const a = await bot; if (id !== game) return; aims[1] = a; }
@@ -133,10 +150,37 @@ async function resolve() {
 async function over(w) {
   const id = game; phase = 'over'; addWin(w); hud(); say(''); if (w !== 'draw') cheer = w;
   const n = names(), mine = mode !== 'local' && w === seat, won = wins(), top = ahead(won);
-  $('#endH').textContent = w === 'draw' ? 'It’s a draw!' : n[w] === 'You' ? 'You win!' : n[w] + ' wins!';
-  $('#tally').innerHTML = won ? won.map((v, t) => `<div class="t${t}"><b>${v}</b><span>${t === top ? CROWN : ''}${n[t]}</span></div>`).join('') : '';
+  $('#endH').textContent = w === 'draw' ? 'It’s a draw!' : mine ? 'You win!' : n[w] + ' wins!';
+  /* a win gets a cheering penguin and confetti; losing to someone, or a draw, stays quiet */
+  const party = w !== 'draw' && (mode === 'local' || mine);
+  $('#end').className = 'card ' + (party ? 'party' : 'quiet'); $('#confetti').replaceChildren();
+  $('#tally').innerHTML = won ? won.map((v, t) => `<div class="t${t}"><b>${v}</b><span>${t === top ? CROWN : ''}<i>${esc(n[t])}</i></span></div>`).join('') : '';
   (mode === 'local' || mine ? play.win : w === 'draw' ? play.crack : play.lose)();
-  await sleep(1500); if (id === game && !$('#end').open && !$('#setup').open) $('#end').showModal();
+  await sleep(1500); if (id === game && !$('#end').open && !$('#setup').open) { if (mode === 'online') $('#end').show(); else $('#end').showModal(); if (party) { confetti(); champ(w); } }   /* online it leaves the chat within reach */
+}
+/* the winner hops for joy: crouch, jump with flippers up, land with a squash, a short rest, again */
+function champ(team) {
+  const cv = $('#champ'), c = cv.getContext('2d'), S = 76, FLOOR = 300, t0 = performance.now(); cv.width = 320; cv.height = 324;
+  const still = matchMedia('(prefers-reduced-motion:reduce)').matches, mine = champ.run = {};
+  const ease = x => x * x * (3 - 2 * x), bump = x => x <= 0 || x >= 1 ? 0 : 4 * x * (1 - x);
+  const frame = now => {
+    if (champ.run !== mine || !$('#end').open) return;
+    const t = still ? 0 : Math.max(0, now - t0) / 1000 % 1.15, air = bump((t - 0.16) / 0.46);
+    const squash = 0.1 * bump(t / 0.2) - 0.05 * bump((t - 0.14) / 0.24) + 0.13 * bump((t - 0.6) / 0.24) - 0.03 * bump((t - 0.82) / 0.2);
+    c.clearRect(0, 0, 320, 324);
+    c.fillStyle = `rgba(20,60,85,${0.2 - 0.1 * air})`; c.beginPath(); c.ellipse(160, FLOOR + 4, 66 - 20 * air, 11 - 4 * air, 0, 0, 7); c.fill();
+    penguin(c, 160, FLOOR, S, team, { hop: 62 * air, squash, flap: still ? 1.9 : 0.5 + 1.5 * ease(Math.min(1, air * 1.6)) });
+    if (!still) requestAnimationFrame(frame);
+  };
+  frame(t0);
+}
+function confetti() {
+  const r = (a, b) => a + Math.random() * (b - a);
+  $('#confetti').replaceChildren(...Array.from({ length: 70 }, (_, i) => {
+    const e = document.createElement('i');
+    e.style.cssText = `left:${r(0, 100)}%;width:${r(7, 12)}px;height:${r(10, 18)}px;background:${TEAM[i % 4].main};--x:${r(-70, 70)}px;--r:${r(300, 1000)}deg;animation-duration:${r(2.2, 3.8)}s;animation-delay:${r(0, 0.9)}s`;
+    return e;
+  }));
 }
 function event(kind, e) {
   if (kind === 'hit') { if (e.v > 4) play.hit(e.v); const w = Math.min(0.2, e.v / 500); spin[e.i].wob = Math.max(spin[e.i].wob, w); spin[e.j].wob = Math.max(spin[e.j].wob, w); }
@@ -191,7 +235,15 @@ addEventListener('keydown', e => {
    seat is their position in that list. Everyone shares which round they have locked, and shows their aims for a
    round only once everybody still playing has locked it, so nobody can peek. The whole game is its seed plus the
    aims so far, and everyone passes on all they know, so a reload or a dropped connection can catch up. */
-const net = { room: null, code: '', slot: 0, k: '', peers: new Map(), g: null, h: [], locks: [], lock: 0, my: null, out: {}, tally: { n: 0, w: [0, 0, 0, 0] }, joining: 0 };   /* tally: wins for each slot, up to game n */
+const net = { room: null, code: '', slot: 0, k: '', peers: new Map(), names: {}, seen: new Set(), g: null, h: [], locks: [], lock: 0, my: null, out: {}, tally: { n: 0, w: [0, 0, 0, 0] }, joining: 0 };   /* tally: wins for each slot, up to game n */
+const slots = () => net.g?.slots || present();
+const chat = makeChat({
+  me: () => net.slot,
+  team: i => Math.max(0, slots().includes(i) ? slots().indexOf(i) : i),
+  name: i => net.names[i] || (s.players === 2 ? 'Friend' : 'Player ' + (i + 1)),
+  plate: i => document.querySelectorAll('.side')[slots().indexOf(i)],
+  changed: onlyHeard => onlyHeard ? keepRoom() : share(),
+});
 const okAims = (a, n) => Array.isArray(a) && a.length === n && a.every(v => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger));
 const okSlot = x => Number.isInteger(x) && x >= 0 && x < G.MOST;
 const okG = g => g && Number.isInteger(g.seed) && g.seed >= 0 && g.seed < 2 ** 32 && Number.isInteger(g.n) && g.n > 0 && g.n < 1e6
@@ -207,10 +259,13 @@ const needed = (st = s) => G.standing(st).filter(t => !(net.out[t] <= st.round))
 const others = () => needed().filter(t => t !== seat);
 const missing = () => net.g ? others().filter(t => !net.peers.has(net.g.slots[t]) && !net.h[t]?.[s.round]) : [];
 const gather = st => { const need = needed(st); return need.every(t => net.h[t][st.round]) ? Array.from({ length: st.players }, (_, t) => need.includes(t) ? net.h[t][st.round] : G.noAims(st)) : null; };
+function keepRoom() {
+  if (net.room) save(sessionStorage, 'room', { code: net.code, slot: net.slot, g: net.g, h: net.h, lock: net.lock, my: net.my, out: net.out, tally: net.tally, names: net.names, chat: chat.keep() });
+}
 function share() {
   if (!net.room) return;
-  save(sessionStorage, 'room', { code: net.code, slot: net.slot, g: net.g, h: net.h, lock: net.lock, my: net.my, out: net.out, tally: net.tally });
-  net.room.presence({ v: 2, k: net.k, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out, tally: net.tally }).catch(() => {});
+  keepRoom();
+  net.room.presence({ v: 2, k: net.k, name: prefs.nick, chat: chat.out, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out, tally: net.tally }).catch(() => {});
 }
 function setGame(g, old = {}) {
   const n = g.slots.length, e = G.each(n), was = net.g;
@@ -262,6 +317,8 @@ function hear(list) {
     net.slot = free; share();
   }
   net.peers = new Map(ps.filter(p => p.slot !== net.slot).map(p => [p.slot, p]));
+  for (const [slot, p] of net.peers) { net.names[slot] = tidyName(p.name); net.seen.add(slot); }
+  chat.hear(net.peers);
   let news = false, behind = false;
   /* catch up on the tally, but don't give away a game still being played out on this screen */
   const best = tallies().find(x => !net.g || phase === 'over' || x.n < net.g.n); if (best && best.n > net.tally.n) { net.tally = best; news = true; }
@@ -295,7 +352,8 @@ async function enter(code, host, saved) {
     slot = [1, 2, 3].find(i => !room.peers().some(p => p.presence?.slot === i));
     if (!slot) { room.leave(); return fail('That room is full.'); }
   }
-  Object.assign(net, { room, code, slot, k: Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''), peers: new Map(), g: null, h: [], locks: [], lock: 0, my: null, out: {}, tally: okTally(saved?.tally) || { n: 0, w: [0, 0, 0, 0] } });
+  Object.assign(net, { room, code, slot, k: Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''), peers: new Map(), names: Object.fromEntries([0, 1, 2, 3].map(i => [i, tidyName(saved?.names?.[i])])), g: null, h: [], locks: [], lock: 0, my: null, out: {}, tally: okTally(saved?.tally) || { n: 0, w: [0, 0, 0, 0] } });
+  chat.reset(saved?.chat); net.seen = new Set(chat.keep().log.map(e => e.slot));   /* a chat already under way stays open after a reload */
   mode = 'online'; history.replaceState(null, '', '#' + code);
   if (saved && okG(saved.g)) setGame(saved.g, saved); else { phase = ''; lobby(); }
   if (host && !saved) showRoom();
@@ -303,7 +361,7 @@ async function enter(code, host, saved) {
 }
 const showRoom = () => { $('#roomCode').textContent = net.code; $('#copy').textContent = 'Copy invite link'; if (!$('#room').open) $('#room').showModal(); };
 async function leave(turn = ++net.joining) {
-  const r = net.room; net.room = null; net.g = null; net.peers = new Map(); try { sessionStorage.removeItem('pk-room'); } catch {}
+  chat.reset(); const r = net.room; net.room = null; net.g = null; net.peers = new Map(); try { sessionStorage.removeItem('pk-room'); } catch {}
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   if (r) await r.leave().catch(() => {});
   return turn;
@@ -315,8 +373,9 @@ const tidyCode = c => { c = String(c).toUpperCase().replace(/[^A-Z0-9]/g, ''); r
 /* ---------- buttons ---------- */
 /* first who you're playing, then only that choice's options */
 const TITLES = { cpu: 'Play the computer', online: 'Play online', local: 'Pass & Play' };
-function pickKind(k) {
-  $('#setupH').textContent = TITLES[k] || 'New game'; $('#back').hidden = !k; $('#kinds').hidden = !!k;
+function pickKind(k, invite = '') {
+  $('#setup').classList.toggle('invited', !!invite); $('#code').value = invite;
+  $('#setupH').textContent = invite ? 'Your friend invited you!' : TITLES[k] || 'New game'; $('#back').hidden = !k || !!invite; $('#kinds').hidden = !!k;
   for (const d of document.querySelectorAll('[data-for]')) d.hidden = d.dataset.for !== k;
   const of = { cpu: 'cpu ', local: 'pass ' }[k]; $('#reset').dataset.of = of; $('#reset').hidden = !of || !Object.keys(record).some(x => x.startsWith(of));
 }
@@ -341,7 +400,7 @@ $('#go').onclick = () => phase === 'lobby' ? startOnline() : lockIn();
 $('#start').onclick = startOnline; $('#skip').onclick = carryOn;
 $('#new').onclick = () => phase === 'lobby' && net.room ? showRoom() : openSetup(); $('#other').onclick = () => openSetup();
 $('#invite').onclick = showRoom; $('#leaveRoom').onclick = () => { offline('cpu'); openSetup(); };
-$('#howBtn').onclick = () => $('#how').showModal();
+$('#howBtn').onclick = () => { drawHowTo(document.querySelectorAll('#how canvas')); $('#how').showModal(); };
 $('#again').onclick = () => {
   $('#end').close();
   if (mode === 'online') { if (present().length < 2) say('Everyone else has left. Press New game to play again.'); else startOnline(); }
@@ -351,7 +410,19 @@ $('#passGo').onclick = () => $('#pass').close();
 $('#pass').addEventListener('close', () => { if (phase === 'pass') { seat = G.standing(s).find(t => t > seat); phase = 'aim'; hud(); prompt(); } });
 $('#setup').addEventListener('close', () => { if (phase === 'over') say('Press New game to play again.'); });
 for (const b of document.querySelectorAll('[data-level]')) b.onclick = () => { prefs.level = b.dataset.level; keep(); offline('cpu'); };
-for (const b of document.querySelectorAll('[data-players]')) b.onclick = () => offline('local', +b.dataset.players);
+const nameBoxes = [...document.querySelectorAll('#localF input')];
+function pickPlayers(n) {
+  prefs.players = [2, 3, 4].includes(n) ? n : 2;
+  for (const b of document.querySelectorAll('[data-players]')) b.setAttribute('aria-pressed', +b.dataset.players === prefs.players);
+  nameBoxes.forEach((e, i) => { e.hidden = i >= prefs.players; });
+}
+for (const b of document.querySelectorAll('[data-players]')) b.onclick = () => { pickPlayers(+b.dataset.players); keep(); };
+nameBoxes.forEach((e, i) => { e.value = prefs.names[i]; });
+pickPlayers(prefs.players);
+$('#localF').onsubmit = e => { e.preventDefault(); prefs.names = nameBoxes.map(b => b.value = tidyName(b.value)); keep(); offline('local', prefs.players); };
+$('#nick').value = prefs.nick;
+$('#nick').onchange = () => { prefs.nick = $('#nick').value = tidyName($('#nick').value); keep(); };
+$('#nick').onkeydown = e => { if (e.key === 'Enter' && $('#code').value) { e.preventDefault(); $('#nick').onchange(); $('#joinF').requestSubmit(); } };
 $('#host').onclick = () => { $('#setup').close(); enter(makeCode(), true); };
 $('#joinF').onsubmit = e => { e.preventDefault(); const c = tidyCode($('#code').value); if (!c) { $('#err').textContent = 'Room codes have 6 letters and numbers.'; return; } $('#setup').close(); enter(c, false); };
 $('#copy').onclick = async () => { const u = location.origin + location.pathname + '#' + net.code; try { await navigator.clipboard.writeText(u); $('#copy').textContent = 'Copied'; } catch { $('#roomCode').textContent = u; } };
@@ -368,7 +439,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', look);
 
 /* ---------- drawing loop ---------- */
 let last = 0;
-function fit() { scene.resize($('#top').offsetHeight + 4, $('#bar').offsetHeight + 8); paint(last); }   /* resizing wipes the canvas, so draw at once */
+function fit() { scene.resize($('#top').offsetHeight + 4, $('#bar').offsetHeight + 8); document.body.style.setProperty('--bar', $('#bar').offsetHeight + 'px'); paint(last); }   /* resizing wipes the canvas, so draw at once */
 { const ro = new ResizeObserver(fit); for (const e of [document.body, $('#top'), $('#bar')]) ro.observe(e); } document.fonts?.ready.then(fit);
 function paint(t) {
   const both = phase === 'show', aiming = phase === 'aim' || phase === 'wait';
@@ -394,5 +465,6 @@ function frame(ms) {
 look();
 const link = tidyCode(location.hash.slice(1)), saved = load(sessionStorage, 'room');
 begin(s, 'cpu');
-if (link) { const back = saved && saved.code === link ? saved : null; enter(link, back?.slot === 0, back); }
+if (link && saved?.code === link) enter(link, saved.slot === 0, saved);
+else if (link) { openSetup(); pickKind('online', link); history.replaceState(null, '', location.pathname + location.search); }
 requestAnimationFrame(frame);
