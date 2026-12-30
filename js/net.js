@@ -28,9 +28,9 @@ function relay(url,topic,onUp,onMsg){let ws=null,up=false,done=false,t=0,back=15
   close:()=>{done=true;clearTimeout(t);kill()}}}
 export async function joinRoom(name){
  const base=await crypto.subtle.importKey('raw',TE.encode(name),'PBKDF2',false,['deriveBits']);
- const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:TE.encode('penguin-knockout'),iterations:150000},base,384));
+ const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:TE.encode('polar-knockout'),iterations:150000},base,384));
  const key=await crypto.subtle.importKey('raw',bits.slice(0,32),'AES-GCM',false,['encrypt','decrypt']);
- const topic='penguin-knockout/'+Array.from(bits.slice(32),b=>b.toString(16).padStart(2,'0')).join('');
+ const topic='polar-knockout/'+Array.from(bits.slice(32),b=>b.toString(16).padStart(2,'0')).join('');
  const seal=async o=>{const iv=crypto.getRandomValues(new Uint8Array(12));const c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,TE.encode(JSON.stringify(o))));const r=new Uint8Array(12+c.length);r.set(iv);r.set(c,12);return r};
  /* the id survives a reload, so you don't meet your own ghost in your seat */
  let me=null;try{me=sessionStorage.getItem('pk-id');if(!me)sessionStorage.setItem('pk-id',me=rid())}catch(e){me=rid()}

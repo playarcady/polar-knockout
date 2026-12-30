@@ -1,4 +1,4 @@
-# Penguin Knockout
+# Polar Knockout
 
 Slide your penguins across the ice and bump everyone else's into the sea. The last player with a penguin on the ice wins.
 
