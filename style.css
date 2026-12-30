@@ -23,11 +23,21 @@ h1{margin:0;font-size:clamp(21px,4.4vw,44px);line-height:1.05}
 .ib .off,.ib.mute .on{display:none}.ib.mute .off{display:inline}
 .score{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;margin-top:10px}
 .side{--c:var(--red);display:flex;align-items:center;justify-content:center;gap:4px 9px;padding:5px 13px;border-radius:999px;background:var(--plate);border:2px solid var(--c)}
-.t1{--c:var(--gold)}.t2{--c:#3fa65a}.t3{--c:#9a5fd0}
+.t0{--c:var(--red)}.t1{--c:var(--gold)}.t2{--c:#3fa65a}.t3{--c:#9a5fd0}
 .score:not(.many) .t1{flex-direction:row-reverse}
-.many{grid-template-columns:repeat(var(--n),minmax(0,1fr))}.many .round{grid-column:1/-1;order:9}
+.many{grid-template-columns:repeat(var(--n),minmax(0,1fr))}.many .round{grid-column:1/-1;order:9}.many .round:empty{display:none}
 .many .side{flex-wrap:wrap;border-radius:16px;padding:5px 6px}
-.who{font-size:18px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who{display:flex;align-items:center;gap:6px;max-width:100%;font-size:18px;line-height:1.15;white-space:nowrap}
+.who span{overflow:hidden;text-overflow:ellipsis}
+.who b{flex:none;min-width:22px;padding:2px 5px;border-radius:8px;background:var(--c);color:#fff;font-weight:400;font-size:.88em;text-align:center}.t1 b{color:#3a2603}
+.crown{flex:none;width:21px;height:16px;fill:#ffd257;stroke:#7a4b08;stroke-width:3;stroke-linejoin:round}
+#tally{display:flex;justify-content:center;gap:8px;margin:12px 0 18px}#tally:empty{margin:0 0 12px}
+#tally div{flex:0 1 120px;color:var(--ink);font:400 17px/1.15 "Lilita One","Arial Rounded MT Bold",system-ui,sans-serif}
+#tally b{display:block;width:58px;margin:0 auto 6px;padding:9px 0;border-radius:14px;background:var(--c);color:#fff;font-weight:400;font-size:30px;line-height:1}#tally .t1 b{color:#3a2603}
+/* three or four players: name on top, count and dots below, crown on the plate's top edge */
+.many .side{position:relative}.many .who{display:contents}.many .who span{flex:1 0 100%;text-align:center}.many .who b{order:0}.many .pips{order:1}
+.many .crown,#tally .crown{position:absolute;left:50%;top:0;transform:translate(-50%,-62%)}
+#tally div{position:relative}#tally .crown{width:30px;height:22px}
 .pips{display:flex;gap:4px;flex:none}
 .pips i{width:12px;height:12px;border-radius:50%;background:var(--c);transition:opacity .3s,transform .3s}
 .pips i.gone{opacity:.25;transform:scale(.65)}
@@ -64,5 +74,5 @@ h2{margin:0 0 6px;font-size:29px;line-height:1.1;color:var(--ink)}
 #how{text-align:left;width:min(500px,calc(100vw - 32px))}
 #how ol{margin:0 0 14px;padding-left:22px}#how li{margin-bottom:8px}
 .keys{font-size:15px}#how p:last-child{margin:0}
-@media(max-width:560px){.ib.text{width:58px;padding:0 4px;font-size:15px}h1{line-height:1}.who{font-size:16px}.round{font-size:16px}.side{padding:4px 10px;gap:7px}.score{gap:6px}.many .who{font-size:14px}.pips i{width:10px;height:10px}.pips{gap:3px}#msg{font-size:17px}.btn{font-size:18px;padding:0 13px}}
+@media(max-width:560px){.ib.text{width:58px;padding:0 4px;font-size:15px}h1{line-height:1}.who{font-size:16px}.round{font-size:16px}.score:not(.many) .side{flex-direction:column;flex-wrap:nowrap;gap:4px;padding:5px 9px 6px;border-radius:15px}.who{gap:4px}#tally div{font-size:15px}.score{gap:6px}.many .side span{font-size:14px}.pips i{width:10px;height:10px}.pips{gap:3px}#msg{font-size:17px}.btn{font-size:18px;padding:0 13px}}
 @media(max-height:560px){h1{font-size:26px}.score{margin-top:4px}#msg{margin-bottom:5px}}

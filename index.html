@@ -44,7 +44,7 @@
 
 <dialog id="pass" class="card"><h2 id="passH"></h2><p id="passP"></p><button class="btn main" id="passGo">I’m ready</button></dialog>
 
-<dialog id="end" class="card"><h2 id="endH"></h2><p id="endP"></p><div class="acts"><button class="btn main" id="again">Play again</button><button class="btn" id="other">Change game</button></div></dialog>
+<dialog id="end" class="card"><h2 id="endH"></h2><div id="tally"></div><div class="acts"><button class="btn main" id="again">Play again</button><button class="btn" id="other">Change game</button></div></dialog>
 
 <dialog id="setup" class="card" tabindex="-1" autofocus>
   <button class="x back" id="back" aria-label="Back" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -64,6 +64,7 @@
   <div data-for="local" hidden>
     <div class="acts"><button class="btn" data-players="2">2 players</button><button class="btn" data-players="3">3 players</button><button class="btn" data-players="4">4 players</button></div>
   </div>
+  <button class="link" id="reset" hidden>Reset scores</button>
   <p id="err" role="alert"></p>
 </dialog>
 

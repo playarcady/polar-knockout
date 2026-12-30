@@ -23,6 +23,27 @@ let aims = allBlank(), bot = null, active = null, drag = null;
 let game = 0;                     // goes up with each new game, so leftovers of an old one stop
 let spin = [], cheer = null, grow = 1, acc = 0, slid = null;
 
+/* ---------- running tally ----------
+   Wins are kept on this device for each computer level and for each number of players passing the screen.
+   Online they belong to the room: see net.tally. */
+let record = load(localStorage, 'record') || {};
+const recordKey = () => mode === 'cpu' ? 'cpu ' + prefs.level : 'pass ' + s.players;
+const count = v => Number.isInteger(v) && v > 0 ? v : 0;
+function wins() {                   /* one number per player, or null before anyone has won */
+  const w = Array.from({ length: s.players }, (_, t) => count(mode === 'online' ? net.tally.w[(net.g?.slots || present())[t]] : record[recordKey()]?.[t]));
+  return w.some(Boolean) ? w : null;
+}
+const ahead = w => { if (!w) return -1; const top = Math.max(...w); return w.filter(v => v === top).length === 1 ? w.indexOf(top) : -1; };   /* level scores: nobody */
+function addWin(t) {
+  if (mode === 'online') {
+    const best = tallies().find(x => x.n >= net.g.n);      /* someone has already counted this game */
+    if (best) net.tally = best;
+    else if (net.tally.n < net.g.n) { net.tally = { n: net.g.n, w: [...net.tally.w] }; if (t !== 'draw') net.tally.w[net.g.slots[t]]++; }
+    share();
+  } else if (t !== 'draw') { const w = Array.from({ length: s.players }, (_, i) => count(record[recordKey()]?.[i])); w[t]++; record[recordKey()] = w; save(localStorage, 'record', record); }
+}
+const CROWN = '<svg class="crown" viewBox="0 0 44 32" role="img" aria-label="in the lead"><path d="M5 27 2.5 9.5 13 16.5 22 3.5l9 13 10.5-7L39 27q-17 3.5-34 0Z"/></svg>';
+
 /* ---------- words ---------- */
 const names = () => {
   if (mode === 'cpu') return ['You', 'Computer'];
@@ -34,14 +55,15 @@ function hud() {
   const box = $('#top .score'), n = s.players, round = $('#round'), many = n > 2;
   box.querySelectorAll('.side').forEach(e => e.remove());
   box.classList.toggle('many', many); box.style.setProperty('--n', n);
+  const won = wins(), top = ahead(won);
   names().forEach((name, t) => {
     const el = document.createElement('div'), left = G.alive(s, t);
-    el.className = 'side t' + t; el.setAttribute('role', 'group'); el.setAttribute('aria-label', `${name}: ${left} of ${s.each} penguins on the ice`);
-    el.innerHTML = `<span class="who">${name}</span><span class="pips">${Array.from({ length: s.each }, (_, i) => `<i class="${i < left ? '' : 'gone'}"></i>`).join('')}</span>`;
+    el.className = 'side t' + t; el.setAttribute('role', 'group'); el.setAttribute('aria-label', `${name}: ${left} of ${s.each} penguins on the ice${won ? `, ${won[t]} ${won[t] === 1 ? 'win' : 'wins'}` : ''}`);
+    el.innerHTML = `<span class="who">${t === top ? CROWN : ''}<span>${name}</span>${won ? `<b>${won[t]}</b>` : ''}</span><span class="pips">${Array.from({ length: s.each }, (_, i) => `<i class="${i < left ? '' : 'gone'}"></i>`).join('')}</span>`;
     if (t && !many) round.after(el); else round.before(el);
   });
   const lobby = phase === 'lobby', here = present().length;
-  round.textContent = phase === 'over' ? 'Game over' : lobby ? 'Getting ready' : 'Round ' + (s.round + 1);
+  round.textContent = lobby ? 'Getting ready' : '';
   $('#invite').hidden = !lobby;
   $('#skip').hidden = !(mode === 'online' && s.players > 2 && phase !== 'over' && !lobby && missing().length && leader());
   $('#go').hidden = lobby && !leader();
@@ -109,11 +131,10 @@ async function resolve() {
   over(w);
 }
 async function over(w) {
-  const id = game; phase = 'over'; hud(); say(''); if (w !== 'draw') cheer = w;
-  const n = names(), mine = mode !== 'local' && w === seat;
-  $('#endH').textContent = w === 'draw' ? 'Everyone’s in the water!' : n[w] === 'You' ? 'You win!' : n[w] + ' wins!';
-  const left = w === 'draw' ? 0 : G.alive(s, w);
-  $('#endP').textContent = w === 'draw' ? 'It’s a draw.' : `${left} ${left === 1 ? 'penguin' : 'penguins'} still on the ice.`;
+  const id = game; phase = 'over'; addWin(w); hud(); say(''); if (w !== 'draw') cheer = w;
+  const n = names(), mine = mode !== 'local' && w === seat, won = wins(), top = ahead(won);
+  $('#endH').textContent = w === 'draw' ? 'It’s a draw!' : n[w] === 'You' ? 'You win!' : n[w] + ' wins!';
+  $('#tally').innerHTML = won ? won.map((v, t) => `<div class="t${t}"><b>${v}</b><span>${t === top ? CROWN : ''}${n[t]}</span></div>`).join('') : '';
   (mode === 'local' || mine ? play.win : w === 'draw' ? play.crack : play.lose)();
   await sleep(1500); if (id === game && !$('#end').open && !$('#setup').open) $('#end').showModal();
 }
@@ -170,12 +191,14 @@ addEventListener('keydown', e => {
    seat is their position in that list. Everyone shares which round they have locked, and shows their aims for a
    round only once everybody still playing has locked it, so nobody can peek. The whole game is its seed plus the
    aims so far, and everyone passes on all they know, so a reload or a dropped connection can catch up. */
-const net = { room: null, code: '', slot: 0, k: '', peers: new Map(), g: null, h: [], locks: [], lock: 0, my: null, out: {}, joining: 0 };
+const net = { room: null, code: '', slot: 0, k: '', peers: new Map(), g: null, h: [], locks: [], lock: 0, my: null, out: {}, tally: { n: 0, w: [0, 0, 0, 0] }, joining: 0 };   /* tally: wins for each slot, up to game n */
 const okAims = (a, n) => Array.isArray(a) && a.length === n && a.every(v => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger));
 const okSlot = x => Number.isInteger(x) && x >= 0 && x < G.MOST;
 const okG = g => g && Number.isInteger(g.seed) && g.seed >= 0 && g.seed < 2 ** 32 && Number.isInteger(g.n) && g.n > 0 && g.n < 1e6
   && Array.isArray(g.slots) && g.slots.length >= 2 && g.slots.length <= G.MOST && g.slots.every(okSlot) && new Set(g.slots).size === g.slots.length;
 const cleanHist = (h, n) => { const o = []; if (Array.isArray(h)) for (const a of h.slice(0, 20)) { if (!okAims(a, n)) break; o.push(a.map(G.tidyAim)); } return o; };
+const okTally = x => x && Number.isInteger(x.n) && x.n >= 0 && Array.isArray(x.w) && x.w.length === G.MOST ? { n: x.n, w: x.w.map(count) } : null;
+const tallies = () => [...net.peers.values()].map(p => okTally(p.tally)).filter(Boolean).sort((a, b) => b.n - a.n);
 const newer = (a, b) => !b || a.n > b.n || (a.n === b.n && a.seed > b.seed);
 const same = (a, b) => !!a && !!b && a.seed === b.seed && a.n === b.n;
 const present = () => mode === 'online' && net.room ? [net.slot, ...net.peers.keys()].sort() : [];
@@ -186,11 +209,13 @@ const missing = () => net.g ? others().filter(t => !net.peers.has(net.g.slots[t]
 const gather = st => { const need = needed(st); return need.every(t => net.h[t][st.round]) ? Array.from({ length: st.players }, (_, t) => need.includes(t) ? net.h[t][st.round] : G.noAims(st)) : null; };
 function share() {
   if (!net.room) return;
-  save(sessionStorage, 'room', { code: net.code, slot: net.slot, g: net.g, h: net.h, lock: net.lock, my: net.my, out: net.out });
-  net.room.presence({ v: 2, k: net.k, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out }).catch(() => {});
+  save(sessionStorage, 'room', { code: net.code, slot: net.slot, g: net.g, h: net.h, lock: net.lock, my: net.my, out: net.out, tally: net.tally });
+  net.room.presence({ v: 2, k: net.k, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out, tally: net.tally }).catch(() => {});
 }
 function setGame(g, old = {}) {
-  const n = g.slots.length, e = G.each(n);
+  const n = g.slots.length, e = G.each(n), was = net.g;
+  /* someone new in a place starts from nought, not from the last person's wins */
+  if (was && g.n === was.n + 1) net.tally = { n: net.tally.n, w: net.tally.w.map((v, i) => was.slots.includes(i) ? v : 0) };
   Object.assign(net, { g, h: g.slots.map((_, t) => cleanHist(old.h?.[t], e)), locks: g.slots.map(() => 0), out: {}, my: okAims(old.my, e) ? old.my.map(G.tidyAim) : null, lock: old.lock | 0 });
   takeOut(old.out); seat = g.slots.indexOf(net.slot); if (seat >= 0) net.lock = Math.max(net.lock, net.h[seat].length);
   const st = G.newGame(g.seed, n);
@@ -238,6 +263,8 @@ function hear(list) {
   }
   net.peers = new Map(ps.filter(p => p.slot !== net.slot).map(p => [p.slot, p]));
   let news = false, behind = false;
+  /* catch up on the tally, but don't give away a game still being played out on this screen */
+  const best = tallies().find(x => !net.g || phase === 'over' || x.n < net.g.n); if (best && best.n > net.tally.n) { net.tally = best; news = true; }
   for (const p of ps) {
     if (!okG(p.g)) { behind ||= !!net.g; continue; }
     const g = { seed: p.g.seed, n: p.g.n, slots: [...p.g.slots] };
@@ -268,7 +295,7 @@ async function enter(code, host, saved) {
     slot = [1, 2, 3].find(i => !room.peers().some(p => p.presence?.slot === i));
     if (!slot) { room.leave(); return fail('That room is full.'); }
   }
-  Object.assign(net, { room, code, slot, k: Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''), peers: new Map(), g: null, h: [], locks: [], lock: 0, my: null, out: {} });
+  Object.assign(net, { room, code, slot, k: Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''), peers: new Map(), g: null, h: [], locks: [], lock: 0, my: null, out: {}, tally: okTally(saved?.tally) || { n: 0, w: [0, 0, 0, 0] } });
   mode = 'online'; history.replaceState(null, '', '#' + code);
   if (saved && okG(saved.g)) setGame(saved.g, saved); else { phase = ''; lobby(); }
   if (host && !saved) showRoom();
@@ -291,12 +318,22 @@ const TITLES = { cpu: 'Play the computer', online: 'Play online', local: 'Pass &
 function pickKind(k) {
   $('#setupH').textContent = TITLES[k] || 'New game'; $('#back').hidden = !k; $('#kinds').hidden = !!k;
   for (const d of document.querySelectorAll('[data-for]')) d.hidden = d.dataset.for !== k;
+  const of = { cpu: 'cpu ', local: 'pass ' }[k]; $('#reset').dataset.of = of; $('#reset').hidden = !of || !Object.keys(record).some(x => x.startsWith(of));
 }
 document.querySelectorAll('[data-kind]').forEach((b, i) => {
   b.onclick = () => { $('#err').textContent = ''; pickKind(b.dataset.kind); };
   const pic = b.querySelector('canvas'), c = pic.getContext('2d'); pic.width = 156; pic.height = 184;
   penguin(c, 78, 172, 52, i + 1, { flap: i ? 0.25 : 0 });
 });
+/* two taps, so nobody loses their scores by accident */
+let armed = 0;
+$('#reset').onclick = () => {
+  const b = $('#reset');
+  if (!armed) { b.textContent = 'Tap again to reset'; armed = setTimeout(() => { armed = 0; b.textContent = 'Reset scores'; }, 3000); return; }
+  clearTimeout(armed); armed = 0; b.textContent = 'Reset scores'; b.hidden = true;
+  for (const k of Object.keys(record)) if (k.startsWith(b.dataset.of)) delete record[k];
+  save(localStorage, 'record', record); hud();
+};
 $('#back').onclick = () => { $('#err').textContent = ''; pickKind(null); };
 function openSetup(err = '') { pickKind(err ? 'online' : null); $('#err').textContent = err; if ($('#end').open) $('#end').close(); if (!$('#setup').open) $('#setup').showModal(); }
 const offline = (m, players = 2) => { leave(); begin(G.newGame(newSeed(), players), m); };
@@ -332,7 +369,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', look);
 /* ---------- drawing loop ---------- */
 let last = 0;
 function fit() { scene.resize($('#top').offsetHeight + 4, $('#bar').offsetHeight + 8); paint(last); }   /* resizing wipes the canvas, so draw at once */
-new ResizeObserver(fit).observe(document.body); document.fonts?.ready.then(fit);
+{ const ro = new ResizeObserver(fit); for (const e of [document.body, $('#top'), $('#bar')]) ro.observe(e); } document.fonts?.ready.then(fit);
 function paint(t) {
   const both = phase === 'show', aiming = phase === 'aim' || phase === 'wait';
   scene.draw({ state: s, t, iceH, spin, active, cheer, grow, showNext: phase !== 'lobby' && phase !== 'over' && phase !== 'break', mine: phase === 'aim' ? seat : null,
