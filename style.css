@@ -19,6 +19,7 @@ h1{margin:0;font-size:clamp(21px,4.4vw,44px);line-height:1.05}
 .tools{display:flex;gap:7px;flex:none}
 .ib{width:44px;height:44px;padding:10px;border:0;border-radius:12px;background:var(--btn);color:var(--ink);box-shadow:0 3px 0 var(--btnsh);cursor:pointer}
 .ib.text{width:auto;padding:0 14px;font:400 17px/1 "Lilita One","Arial Rounded MT Bold",system-ui,sans-serif}
+.ib.ask{padding:0;font:400 27px/1 "Lilita One","Arial Rounded MT Bold",system-ui,sans-serif}
 .ib svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
 .ib .off,.ib.mute .on{display:none}.ib.mute .off{display:inline}
 .score{display:grid;grid-template-columns:minmax(0,auto) 1fr minmax(0,auto);align-items:center;gap:8px;margin-top:10px}
