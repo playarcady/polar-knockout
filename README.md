@@ -20,6 +20,7 @@ There is nothing to install or build. `npm start` serves the game at http://loca
 | `js/net.js` | the encrypted connection between online players |
 | `js/chat.js` | online chat and reactions |
 | `js/howto.js` | pictures in How to play |
+| `js/modes.js` | pictures in New game |
 | `js/sound.js` | sounds |
 
 © 2026 cadyngo. All rights reserved. See [LICENSE](LICENSE).

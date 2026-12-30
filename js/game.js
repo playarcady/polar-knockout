@@ -6,6 +6,7 @@ import { sound, play, wake } from './sound.js';
 import { joinRoom } from './net.js';
 import { makeChat } from './chat.js';
 import { drawHowTo } from './howto.js';
+import { drawMode } from './modes.js';
 
 const $ = s => document.querySelector(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -381,10 +382,9 @@ function pickKind(k, invite = '') {
   for (const d of document.querySelectorAll('[data-for]')) d.hidden = d.dataset.for !== k;
   const of = { cpu: 'cpu ', local: 'pass ' }[k]; $('#reset').dataset.of = of; $('#reset').hidden = !of || !Object.keys(record).some(x => x.startsWith(of));
 }
-document.querySelectorAll('[data-kind]').forEach((b, i) => {
+document.querySelectorAll('[data-kind]').forEach(b => {
   b.onclick = () => { $('#err').textContent = ''; pickKind(b.dataset.kind); };
-  const pic = b.querySelector('canvas'), c = pic.getContext('2d'); pic.width = 156; pic.height = 184;
-  penguin(c, 78, 172, 52, i + 1, { flap: i ? 0.25 : 0 });
+  drawMode(b.querySelector('canvas'), b.dataset.kind);
 });
 /* two taps, so nobody loses their scores by accident */
 let armed = 0;
