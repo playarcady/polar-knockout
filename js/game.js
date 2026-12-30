@@ -289,7 +289,7 @@ function keepRoom() {
 function share() {
   if (!net.room) return;
   keepRoom();
-  net.room.presence({ v: 4, k: net.k, shape: prefs.shape, name: prefs.nick, chat: chat.out, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out, tally: net.tally }).catch(() => {});
+  net.room.presence({ v: 5, k: net.k, shape: prefs.shape, name: prefs.nick, chat: chat.out, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out, tally: net.tally }).catch(() => {});
 }
 function setGame(g, old = {}) {
   const n = g.slots.length, e = G.each(n), was = net.g;
@@ -334,7 +334,7 @@ function startOnline(shape = prefs.shape) {
 function carryOn() { for (const t of missing()) net.out[t] = s.round; hud(); prompt(); share(); check(); }
 function hear(list) {
   if (mode !== 'online' || !net.room) return;
-  const ps = list.map(x => x.presence).filter(p => p?.v === 4 && okSlot(p.slot) && typeof p.k === 'string');
+  const ps = list.map(x => x.presence).filter(p => p?.v === 5 && okSlot(p.slot) && typeof p.k === 'string');
   /* two people who joined at the same moment can pick the same place: one of them moves */
   if (net.lock === 0 && !net.g?.slots.includes(net.slot) && ps.some(p => p.slot === net.slot && p.k < net.k)) {
     const free = [1, 2, 3].find(i => !ps.some(p => p.slot === i));

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../js/physics.js';
-import { SHAPES, iceberg, onIce, holeAt } from '../js/shapes.js';
+import { SHAPES, area, ROOMY, iceberg, onIce, holeAt } from '../js/shapes.js';
 import { plan } from '../js/ai.js';
 
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ''} ${a} vs ${b}`);
@@ -126,6 +126,7 @@ test('every shape matches when turned from seat to seat, fits the screen, and is
     const ice = iceberg(shape, n, G.random(k)), t = 2 * Math.PI / n, r = G.random(k + 1);
     assert.ok(ice.p.every(([x, y]) => Math.abs(x) <= 1 && Math.abs(y) <= 1));
     assert.ok(Math.sqrt(ice.near) > 0.3, shape + n + ' ' + Math.sqrt(ice.near));
+    assert.ok(area(ice.p) >= (shape === 'random' ? ROOMY : 2.2), shape + n + ' has room');
     let differ = 0;
     for (let q = 0; q < 400; q++) {
       const x = r() * 220 - 110, y = r() * 220 - 110;

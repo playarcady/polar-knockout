@@ -56,6 +56,9 @@ function blob(n, rnd) {
   return { p: v.map(([x, y]) => [x * C - y * S, x * S + y * C]), flip: mirror ? [C * C - S * S, 2 * C * S] : null };
 }
 const fill = p => { const big = p.reduce((m, [x, y]) => Math.max(m, Math.abs(x), Math.abs(y)), 0); return p.map(([x, y]) => [x / big, y / big]); };
+/* how much ice there is, and the least a random iceberg may start with: about 60% of the square */
+export const area = p => p.reduce((sum, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return sum + x * v - y * u; }, 0) / 2;
+export const ROOMY = 2.3;
 /* every bit of the edge must be in view of the middle, so that shrunken ice always lies within the ice it came from */
 const inView = p => p.every(([x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return x * v - y * u > -1e-9; });
 
@@ -67,7 +70,7 @@ const MAKE = {
 
 export function iceberg(shape, players, rnd) {
   if (shape !== 'random') return finish(fill(MAKE[shape](players)), shape === 'ring' ? 0.24 : 0);
-  for (;;) { const { p, flip } = blob(players, rnd), ice = finish(fill(p), 0, flip); if (ice.near > 0.2 && inView(ice.p)) return ice; }
+  for (;;) { const { p, flip } = blob(players, rnd), ice = finish(fill(p), 0, flip); if (ice.near > 0.2 && area(ice.p) >= ROOMY && inView(ice.p)) return ice; }
 }
 function finish(p, hole, flip = null) {
   p = p.filter(([x, y], i, all) => { const q = all[(i + 1) % all.length]; return Math.abs(x - q[0]) + Math.abs(y - q[1]) > 1e-9; });
