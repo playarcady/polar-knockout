@@ -1,9 +1,10 @@
 /* All sounds are made here; there are no audio files. */
 let ac = null, noise = null;
 export const sound = { on: true };
+/* anything but 'running' needs a nudge: Safari has an extra 'interrupted' state after a call, a lock or switching apps */
 function ctx() {
   if (!sound.on) return null;
-  try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume().catch(() => {}); return ac; } catch { return null; }
+  try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume().catch(() => {}); return ac; } catch { return null; }
 }
 export const wake = () => { ctx(); };
 function tone(f, to, dur, vol, type = 'sine', when = 0) {
