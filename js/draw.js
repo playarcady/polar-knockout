@@ -47,14 +47,15 @@ export function penguin(c, x, y, s, team, o = {}) {
   else for (const d of [-1, 1]) { el(d * 0.28 + f * 1.5, -1.61 + g * 1.5, 0.095, 0.12, '#1b1a22'); el(d * 0.28 + f * 1.5 + 0.03, -1.65 + g * 1.5, 0.035, 0.04, '#fff'); }
   el(-0.48 + f, -1.4 + g, 0.12, 0.08, 'rgba(240,120,120,.55)'); el(0.48 + f, -1.4 + g, 0.12, 0.08, 'rgba(240,120,120,.55)');
   c.fillStyle = '#f08a2c'; c.beginPath(); c.moveTo((f * 1.7 - 0.14) * s, (-1.47 + g) * s); c.lineTo((f * 1.7 + 0.14) * s, (-1.47 + g) * s); c.lineTo(f * 1.9 * s, -1.27 * s + g * s); c.fill();
-  /* scarf: a band cut to the body's own outline so it wraps right round, then a knot with the end hanging from it */
+  /* scarf: two loose ends hang from under a band that is cut to the body's own outline, so it wraps right round */
+  const end = (turn, len, f) => {
+    c.save(); c.translate(0.42 * s, -0.95 * s); c.rotate(turn - flap * 0.22); c.fillStyle = f;
+    c.beginPath(); c.moveTo(-0.12 * s, 0); c.lineTo(-0.16 * s, len * s); c.quadraticCurveTo(0, (len + 0.07) * s, 0.16 * s, len * s); c.lineTo(0.12 * s, 0); c.closePath(); c.fill(); c.restore();
+  };
+  end(-0.42, 0.5, T.dark); end(0.1, 0.62, T.main);
   c.save(); egg(); c.clip();
-  c.beginPath(); c.moveTo(-s, -1.3 * s); c.quadraticCurveTo(0, -0.84 * s, s, -1.3 * s); c.lineTo(s, -1.02 * s); c.quadraticCurveTo(0, -0.56 * s, -s, -1.02 * s); c.closePath();
-  c.fillStyle = T.main; c.fill(); c.clip(); c.strokeStyle = T.dark; c.lineWidth = 0.07 * s; egg(); c.stroke(); c.restore();
-  c.save(); c.translate(0.36 * s, -0.9 * s); c.rotate(-0.12 - flap * 0.22);
-  c.fillStyle = T.main; c.strokeStyle = T.dark; c.lineWidth = 0.045 * s; c.lineCap = c.lineJoin = 'round';
-  c.beginPath(); c.moveTo(-0.09 * s, 0); c.lineTo(-0.15 * s, 0.5 * s); c.lineTo(0.17 * s, 0.5 * s); c.lineTo(0.1 * s, 0); c.closePath(); c.fill(); c.stroke();
-  c.beginPath(); c.ellipse(0, 0, 0.17 * s, 0.155 * s, 0, 0, 7); c.fill(); c.stroke(); c.restore(); c.lineCap = 'round';
+  c.beginPath(); c.moveTo(-s, -1.3 * s); c.quadraticCurveTo(0, -0.84 * s, s, -1.3 * s); c.lineTo(s, -1 * s); c.quadraticCurveTo(0, -0.54 * s, -s, -1 * s); c.closePath();
+  c.fillStyle = T.main; c.fill(); c.clip(); c.strokeStyle = T.dark; c.lineWidth = 0.07 * s; egg(); c.stroke(); c.restore(); c.lineCap = 'round';
   if (team === 0) {                         /* bobble hat */
     c.fillStyle = T.main; c.beginPath(); c.moveTo(-0.66 * s, -1.96 * s); c.bezierCurveTo(-0.6 * s, -2.75 * s, 0.6 * s, -2.75 * s, 0.66 * s, -1.96 * s); c.fill();
     c.strokeStyle = '#fbf1e4'; c.lineWidth = 0.22 * s; c.beginPath(); c.moveTo(-0.62 * s, -1.97 * s); c.quadraticCurveTo(0, -2.14 * s, 0.62 * s, -1.97 * s); c.stroke();
