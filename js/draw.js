@@ -1,15 +1,15 @@
 /* Everything on the canvas. World units come from physics.js; the camera leans back a little, so up-down is squashed. */
 import { R, SHRINK, START } from './physics.js';
 
-const TILT = 0.84, THICK = 19, DROP = 0.42, SWIM = 2.1;   // seconds to fall in, and until a swimmer is out of view
+const TILT = 0.84, THICK = 11, DROP = 0.42, SWIM = 2.1;   // seconds to fall in, and until a swimmer is out of view
 const DAY = {
   sky: ['#8fcbd9', '#fbe3cd'], sun: '#fff6d8', glow: 'rgba(255,236,190,.75)', far: ['#c9dbe6', '#f3dfd8'], mid: ['#e9f4f8', '#9fc3d6'],
-  sea: ['#4aa3ae', '#1d6f86', '#125268'], wave: 'rgba(225,250,250,.34)', ice: ['#ffffff', '#dff1f6'], side: ['#a6d6e4', '#5ba5bf'], rim: '#ffffff',
+  sea: ['#4aa3ae', '#1d6f86', '#125268'], wave: 'rgba(225,250,250,.34)', ice: ['#ffffff', '#dff1f6'], side: ['#b9e0ea', '#7cbdd2'], foam: 'rgba(235,252,253,.6)', deep: 'rgba(8,60,82,.28)', rim: '#ffffff',
   next: 'rgba(64,140,168,.6)', under: 'rgba(170,230,235,.28)', shade: 'rgba(30,90,115,.3)', scratch: 'rgba(120,185,205,.4)', stars: false,
 };
 const NIGHT = {
   sky: ['#0b1233', '#35427a'], sun: '#f4f0dc', glow: 'rgba(210,220,255,.28)', far: ['#2c3869', '#3d4a80'], mid: ['#7f93c4', '#3d4f86'],
-  sea: ['#1f4470', '#122c50', '#0a1c38'], wave: 'rgba(170,205,255,.2)', ice: ['#dfeaf9', '#aec6e4'], side: ['#6f92c2', '#36588d'], rim: '#f6faff',
+  sea: ['#1f4470', '#122c50', '#0a1c38'], wave: 'rgba(170,205,255,.2)', ice: ['#dfeaf9', '#aec6e4'], side: ['#7f9fcb', '#4a6ca3'], foam: 'rgba(190,215,250,.42)', deep: 'rgba(3,10,28,.36)', rim: '#f6faff',
   next: 'rgba(52,86,140,.65)', under: 'rgba(120,170,230,.18)', shade: 'rgba(15,35,80,.38)', scratch: 'rgba(90,125,175,.4)', stars: true,
 };
 export const TEAM = [
@@ -32,11 +32,14 @@ export function penguin(c, x, y, s, team, o = {}) {
   el(-0.38, -0.04, 0.34, 0.16, '#f08a2c'); el(0.38, -0.04, 0.34, 0.16, '#f08a2c');
   for (const d of [-1, 1]) { c.save(); c.translate(d * 0.78 * s, -1.05 * s); c.rotate(-d * (0.25 + flap)); el(0, 0.36, 0.2, 0.52, T.body); c.stroke(); c.restore(); }
   /* body: a soft egg */
-  c.fillStyle = T.body; c.beginPath(); c.moveTo(0, -2.3 * s);
-  c.bezierCurveTo(0.86 * s, -2.3 * s, 0.98 * s, -1.1 * s, 0.95 * s, -0.7 * s);
-  c.bezierCurveTo(0.92 * s, -0.12 * s, 0.5 * s, 0, 0, 0);
-  c.bezierCurveTo(-0.5 * s, 0, -0.92 * s, -0.12 * s, -0.95 * s, -0.7 * s);
-  c.bezierCurveTo(-0.98 * s, -1.1 * s, -0.86 * s, -2.3 * s, 0, -2.3 * s); c.fill(); c.stroke();
+  const egg = () => {
+    c.beginPath(); c.moveTo(0, -2.3 * s);
+    c.bezierCurveTo(0.86 * s, -2.3 * s, 0.98 * s, -1.1 * s, 0.95 * s, -0.7 * s);
+    c.bezierCurveTo(0.92 * s, -0.12 * s, 0.5 * s, 0, 0, 0);
+    c.bezierCurveTo(-0.5 * s, 0, -0.92 * s, -0.12 * s, -0.95 * s, -0.7 * s);
+    c.bezierCurveTo(-0.98 * s, -1.1 * s, -0.86 * s, -2.3 * s, 0, -2.3 * s);
+  };
+  c.fillStyle = T.body; egg(); c.fill(); c.stroke();
   const f = look * 0.16, g = lookY * 0.07;
   el(f * 0.5, -0.62, 0.64, 0.56, '#fbf6ea');
   el(-0.27 + f, -1.6 + g, 0.36, 0.38, '#fbf6ea'); el(0.27 + f, -1.6 + g, 0.36, 0.38, '#fbf6ea'); el(f, -1.42 + g, 0.4, 0.28, '#fbf6ea');
@@ -44,10 +47,14 @@ export function penguin(c, x, y, s, team, o = {}) {
   else for (const d of [-1, 1]) { el(d * 0.28 + f * 1.5, -1.61 + g * 1.5, 0.095, 0.12, '#1b1a22'); el(d * 0.28 + f * 1.5 + 0.03, -1.65 + g * 1.5, 0.035, 0.04, '#fff'); }
   el(-0.48 + f, -1.4 + g, 0.12, 0.08, 'rgba(240,120,120,.55)'); el(0.48 + f, -1.4 + g, 0.12, 0.08, 'rgba(240,120,120,.55)');
   c.fillStyle = '#f08a2c'; c.beginPath(); c.moveTo((f * 1.7 - 0.14) * s, (-1.47 + g) * s); c.lineTo((f * 1.7 + 0.14) * s, (-1.47 + g) * s); c.lineTo(f * 1.9 * s, -1.27 * s + g * s); c.fill();
-  /* scarf */
-  c.strokeStyle = T.main; c.lineCap = 'round'; c.lineWidth = 0.25 * s; c.beginPath(); c.moveTo(-0.76 * s, -1.13 * s); c.quadraticCurveTo(0, -0.86 * s, 0.76 * s, -1.13 * s); c.stroke();
-  c.lineWidth = 0.23 * s; c.beginPath(); c.moveTo(0.44 * s, -0.98 * s); c.lineTo((0.5 + flap * 0.25) * s, -0.52 * s); c.stroke();
-  c.strokeStyle = T.dark; c.lineWidth = 0.05 * s; c.beginPath(); c.moveTo(0.36 * s, -0.68 * s); c.lineTo(0.62 * s, -0.66 * s); c.stroke();
+  /* scarf: a band cut to the body's own outline so it wraps right round, then a knot with the end hanging from it */
+  c.save(); egg(); c.clip();
+  c.beginPath(); c.moveTo(-s, -1.3 * s); c.quadraticCurveTo(0, -0.84 * s, s, -1.3 * s); c.lineTo(s, -1.02 * s); c.quadraticCurveTo(0, -0.56 * s, -s, -1.02 * s); c.closePath();
+  c.fillStyle = T.main; c.fill(); c.clip(); c.strokeStyle = T.dark; c.lineWidth = 0.07 * s; egg(); c.stroke(); c.restore();
+  c.save(); c.translate(0.36 * s, -0.9 * s); c.rotate(-0.12 - flap * 0.22);
+  c.fillStyle = T.main; c.strokeStyle = T.dark; c.lineWidth = 0.045 * s; c.lineCap = c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(-0.09 * s, 0); c.lineTo(-0.15 * s, 0.5 * s); c.lineTo(0.17 * s, 0.5 * s); c.lineTo(0.1 * s, 0); c.closePath(); c.fill(); c.stroke();
+  c.beginPath(); c.ellipse(0, 0, 0.17 * s, 0.155 * s, 0, 0, 7); c.fill(); c.stroke(); c.restore(); c.lineCap = 'round';
   if (team === 0) {                         /* bobble hat */
     c.fillStyle = T.main; c.beginPath(); c.moveTo(-0.66 * s, -1.96 * s); c.bezierCurveTo(-0.6 * s, -2.75 * s, 0.6 * s, -2.75 * s, 0.66 * s, -1.96 * s); c.fill();
     c.strokeStyle = '#fbf1e4'; c.lineWidth = 0.22 * s; c.beginPath(); c.moveTo(-0.62 * s, -1.97 * s); c.quadraticCurveTo(0, -2.14 * s, 0.62 * s, -1.97 * s); c.stroke();
@@ -201,8 +208,10 @@ export class Scene {
     /* the block of ice */
     if (h > 0) {
       const T = THICK * k, top = this.cy - h * k * TILT, bot = this.cy + h * k * TILT;
-      this.slab(h, 5, T, T * 0.35); c.fillStyle = P.under; c.fill();
-      this.slab(h, 0, T); let g = c.createLinearGradient(0, bot - h * s.corner * k * TILT, 0, bot + T); g.addColorStop(0, P.side[0]); g.addColorStop(1, P.side[1]); c.fillStyle = g; c.fill();
+      const base = grow => { this.slab(h, grow, 0, T); };          /* where the block meets the water */
+      base(0); c.save(); c.translate(0, 3.5 * k); c.fillStyle = P.deep; c.fill(); c.restore();
+      base(0); c.strokeStyle = P.foam; c.lineWidth = 1.5 * k; c.stroke();
+      this.slab(h, 0, T); let g = c.createLinearGradient(0, bot - h * s.corner * k * TILT * 0.5, 0, bot + T); g.addColorStop(0, P.side[0]); g.addColorStop(1, P.side[1]); c.fillStyle = g; c.fill();
       this.slab(h); g = c.createLinearGradient(0, top, 0, bot); g.addColorStop(0, P.ice[0]); g.addColorStop(1, P.ice[1]); c.fillStyle = g; c.fill();
       c.save(); c.clip(); c.strokeStyle = P.scratch; c.lineWidth = 1.4;
       for (let i = 0; i < 15; i++) { const x = this.X((wobble(i + 0.2) * 2 - 1) * 92), y = this.Y((wobble(i + 0.6) * 2 - 1) * 92), l = (8 + wobble(i) * 20) * k; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + l * 0.5, y - l * 0.28, x + l, y - l * 0.3); c.stroke(); }
