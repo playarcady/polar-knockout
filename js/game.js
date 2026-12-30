@@ -1,7 +1,7 @@
 /* The game itself: aiming, turns, the computer, and online rooms. */
 import * as G from './physics.js';
 import { plan } from './ai.js';
-import { Scene } from './draw.js';
+import { Scene, penguin } from './draw.js';
 import { sound, play, wake } from './sound.js';
 import { joinRoom } from './net.js';
 
@@ -30,7 +30,6 @@ const names = () => {
   return Array.from({ length: s.players }, (_, t) => mode === 'online' && t === seat ? 'You' : 'Player ' + (t + 1));
 };
 const say = t => { $('#msg').textContent = t; };
-const HATS = ['in red hats', 'in yellow earmuffs', 'in green party hats', 'with purple bows'];
 function hud() {
   const box = $('#top .score'), n = s.players, round = $('#round'), many = n > 2;
   box.querySelectorAll('.side').forEach(e => e.remove());
@@ -49,7 +48,7 @@ function hud() {
   $('#go').disabled = lobby ? here < 2 : phase !== 'aim';
   $('#go').textContent = lobby ? 'Start game' : mode === 'local' && G.standing(s).some(t => t > seat) ? 'Done aiming' : 'Launch';
   $('#start').hidden = !(lobby && leader()); $('#start').disabled = here < 2;
-  $('#who').textContent = here < 2 ? 'Nobody else is here yet.' : `${here} players are here.`;
+  $('#who').textContent = here < 2 ? 'Waiting for friends to join.' : `${here} players are here.`;
 }
 function prompt() {
   const away = mode === 'online' && phase !== 'lobby' && phase !== 'over' ? missing() : [];
@@ -60,8 +59,8 @@ function prompt() {
   } else if (phase === 'aim') {
     if (away.length) lost();
     else if (mode === 'online' && s.round && others().length && others().every(t => net.locks[t] > s.round)) say(s.players === 2 ? 'Your friend is ready.' : 'Everyone else is ready.');
-    else if (mode === 'local') say(`Player ${seat + 1}: drag from your penguins to aim.`);
-    else say(s.round ? 'Drag from your penguins to aim.' : `Drag from your penguins ${HATS[seat]} to aim.`);
+    else if (mode === 'local') say(`Player ${seat + 1}, drag your penguins to aim.`);
+    else say('Drag your penguins to aim.');
   } else if (phase === 'wait') { if (away.length) lost(); else say(mode === 'cpu' ? 'The computer is still thinking…' : `You’re all set. Waiting for ${s.players === 2 ? 'your friend' : 'the others'}…`); }
   else if (phase === 'watch') { if (away.length) lost(); else say(seat < 0 ? 'You’re in for the next game. Watch this one!' : G.alive(s, seat) ? 'They carried on without you. You’re back in next game.' : 'You’re out, so enjoy the show.'); }
 }
@@ -114,7 +113,7 @@ async function over(w) {
   const n = names(), mine = mode !== 'local' && w === seat;
   $('#endH').textContent = w === 'draw' ? 'Everyone’s in the water!' : n[w] === 'You' ? 'You win!' : n[w] + ' wins!';
   const left = w === 'draw' ? 0 : G.alive(s, w);
-  $('#endP').textContent = w === 'draw' ? 'The last penguins went in together, so it’s a draw.' : `${left} ${left === 1 ? 'penguin' : 'penguins'} left standing after ${s.round} ${s.round === 1 ? 'round' : 'rounds'}.`;
+  $('#endP').textContent = w === 'draw' ? 'It’s a draw.' : `${left} ${left === 1 ? 'penguin' : 'penguins'} still on the ice.`;
   (mode === 'local' || mine ? play.win : w === 'draw' ? play.crack : play.lose)();
   await sleep(1500); if (id === game && !$('#end').open && !$('#setup').open) $('#end').showModal();
 }
@@ -275,7 +274,7 @@ async function enter(code, host, saved) {
   if (host && !saved) showRoom();
   share(); room.onPeers(hear);
 }
-const showRoom = () => { $('#roomCode').textContent = net.code; $('#copy').textContent = 'Copy link'; if (!$('#room').open) $('#room').showModal(); };
+const showRoom = () => { $('#roomCode').textContent = net.code; $('#copy').textContent = 'Copy invite link'; if (!$('#room').open) $('#room').showModal(); };
 async function leave(turn = ++net.joining) {
   const r = net.room; net.room = null; net.g = null; net.peers = new Map(); try { sessionStorage.removeItem('pk-room'); } catch {}
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -288,17 +287,23 @@ const tidyCode = c => { c = String(c).toUpperCase().replace(/[^A-Z0-9]/g, ''); r
 
 /* ---------- buttons ---------- */
 /* first who you're playing, then only that choice's options */
+const TITLES = { cpu: 'Play the computer', online: 'Play online', local: 'Pass & Play' };
 function pickKind(k) {
-  for (const b of document.querySelectorAll('[data-kind]')) b.setAttribute('aria-pressed', b.dataset.kind === k);
+  $('#setupH').textContent = TITLES[k] || 'New game'; $('#back').hidden = !k; $('#kinds').hidden = !!k;
   for (const d of document.querySelectorAll('[data-for]')) d.hidden = d.dataset.for !== k;
 }
-for (const b of document.querySelectorAll('[data-kind]')) b.onclick = () => { $('#err').textContent = ''; pickKind(b.dataset.kind); };
+document.querySelectorAll('[data-kind]').forEach((b, i) => {
+  b.onclick = () => { $('#err').textContent = ''; pickKind(b.dataset.kind); };
+  const pic = b.querySelector('canvas'), c = pic.getContext('2d'); pic.width = 156; pic.height = 184;
+  penguin(c, 78, 172, 52, i + 1, { flap: i ? 0.25 : 0 });
+});
+$('#back').onclick = () => { $('#err').textContent = ''; pickKind(null); };
 function openSetup(err = '') { pickKind(err ? 'online' : null); $('#err').textContent = err; if ($('#end').open) $('#end').close(); if (!$('#setup').open) $('#setup').showModal(); }
 const offline = (m, players = 2) => { leave(); begin(G.newGame(newSeed(), players), m); };
 $('#go').onclick = () => phase === 'lobby' ? startOnline() : lockIn();
 $('#start').onclick = startOnline; $('#skip').onclick = carryOn;
-$('#new').onclick = () => openSetup(); $('#other').onclick = () => openSetup();
-$('#invite').onclick = showRoom;
+$('#new').onclick = () => phase === 'lobby' && net.room ? showRoom() : openSetup(); $('#other').onclick = () => openSetup();
+$('#invite').onclick = showRoom; $('#leaveRoom').onclick = () => { offline('cpu'); openSetup(); };
 $('#howBtn').onclick = () => $('#how').showModal();
 $('#again').onclick = () => {
   $('#end').close();
@@ -325,9 +330,14 @@ $('#themeBtn').onclick = () => { prefs.theme = isNight() ? 'light' : 'dark'; kee
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', look);
 
 /* ---------- drawing loop ---------- */
-function fit() { scene.resize($('#top').offsetHeight + 4, $('#bar').offsetHeight + 8); }
-new ResizeObserver(fit).observe(document.body); document.fonts?.ready.then(fit);
 let last = 0;
+function fit() { scene.resize($('#top').offsetHeight + 4, $('#bar').offsetHeight + 8); paint(last); }   /* resizing wipes the canvas, so draw at once */
+new ResizeObserver(fit).observe(document.body); document.fonts?.ready.then(fit);
+function paint(t) {
+  const both = phase === 'show', aiming = phase === 'aim' || phase === 'wait';
+  scene.draw({ state: s, t, iceH, spin, active, cheer, grow, showNext: phase !== 'lobby' && phase !== 'over' && phase !== 'break', mine: phase === 'aim' ? seat : null,
+    aims: aims.map((a, t) => both || (aiming && t === seat) ? a : null) });
+}
 function frame(ms) {
   const t = ms / 1000, dt = Math.min(0.05, t - last || 0); last = t;
   if (phase === 'show') grow = Math.min(1, grow + dt * 3.5);
@@ -340,9 +350,7 @@ function frame(ms) {
   scene.shake = Math.max(0, scene.shake - dt * 1.6);
   for (const q of spin) q.wob = Math.max(0, q.wob - dt * 0.3);
   scene.tick(dt, play.splash);
-  const both = phase === 'show', aiming = phase === 'aim' || phase === 'wait';
-  scene.draw({ state: s, t, iceH, spin, active, cheer, grow, showNext: phase !== 'lobby' && phase !== 'over' && phase !== 'break', mine: phase === 'aim' ? seat : null,
-    aims: aims.map((a, t) => both || (aiming && t === seat) ? a : null) });
+  paint(t);
   requestAnimationFrame(frame);
 }
 
@@ -350,6 +358,4 @@ look();
 const link = tidyCode(location.hash.slice(1)), saved = load(sessionStorage, 'room');
 begin(s, 'cpu');
 if (link) { const back = saved && saved.code === link ? saved : null; enter(link, back?.slot === 0, back); }
-else if (!load(localStorage, 'seen')) { $('#how').showModal(); }
-save(localStorage, 'seen', 1);
 requestAnimationFrame(frame);

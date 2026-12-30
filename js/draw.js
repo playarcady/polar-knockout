@@ -1,7 +1,7 @@
 /* Everything on the canvas. World units come from physics.js; the camera leans back a little, so up-down is squashed. */
 import { R, SHRINK, START } from './physics.js';
 
-const TILT = 0.84, THICK = 19, SWIM = 2.1;   // seconds a swimmer stays in view
+const TILT = 0.84, THICK = 19, DROP = 0.42, SWIM = 2.1;   // seconds to fall in, and until a swimmer is out of view
 const DAY = {
   sky: ['#8fcbd9', '#fbe3cd'], sun: '#fff6d8', glow: 'rgba(255,236,190,.75)', far: ['#c9dbe6', '#f3dfd8'], mid: ['#e9f4f8', '#9fc3d6'],
   sea: ['#4aa3ae', '#1d6f86', '#125268'], wave: 'rgba(225,250,250,.34)', ice: ['#ffffff', '#dff1f6'], side: ['#a6d6e4', '#5ba5bf'], rim: '#ffffff',
@@ -141,9 +141,10 @@ export class Scene {
       this.bits.push({ x, y, z: 0, vx: Math.cos(a) * (7 + wobble(i) * 14), vy: Math.sin(a) * (7 + wobble(i + 9) * 14), vz: 0, r: 2.6 + wobble(i * 5) * 3, t: 0, life: 1.5 + wobble(i) * 0.8, water: false, turn: wobble(i * 2) * 6 });
     }
   }
+  /* Up the screen is away from us, so off the far edge most of the motion has to be downward or it looks like a jump. */
   fallIn(p, i, o) {
     const v = Math.hypot(p.vx, p.vy), l = Math.max(Math.abs(p.x), Math.abs(p.y)) || 1, ux = v > 8 ? p.vx / v : p.x / l, uy = v > 8 ? p.vy / v : p.y / l;
-    this.swim.push({ x: p.x, y: p.y, vx: ux * Math.max(34, v * 0.7), vy: uy * Math.max(34, v * 0.7), t: 0, team: p.team, i, wet: false, lean: o?.lean || 0 });
+    this.swim.push({ x: p.x, y: p.y, vx: ux * Math.max(20, v), vy: Math.max(-14, uy * Math.max(20, v)), ux, uy, t: 0, team: p.team, i, wet: false, lean: o?.lean || 0 });
   }
   clear() { this.bits = []; this.rings = []; this.swim = []; }
 
@@ -153,7 +154,7 @@ export class Scene {
     for (const r of this.rings) r.t += dt; this.rings = this.rings.filter(r => r.t < 1.3);
     for (const s of this.swim) {
       s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt;
-      if (!s.wet && s.t > 0.36) { s.wet = true; this.splash(s.x, s.y); onSplash?.(); }
+      if (!s.wet && s.t > DROP) { s.wet = true; s.vx = s.ux * 36; s.vy = s.uy * 36; this.splash(s.x, s.y); onSplash?.(); }
       if (s.wet) { const f = 1 - 1.1 * dt; s.vx *= f; s.vy *= f; }
     }
     this.swim = this.swim.filter(s => s.t < SWIM);
@@ -162,10 +163,13 @@ export class Scene {
   swimmer(s, t) {
     const x = this.X(s.x), k = this.k, base = this.Y(s.y) + THICK * k * 0.8;
     this.c.globalAlpha = Math.min(1, Math.max(0, (SWIM - s.t) * 4));
-    if (!s.wet) { const q = s.t / 0.36; penguin(this.c, x, this.Y(s.y) + THICK * k * 0.8 * q * q, R * k, s.team, { lean: s.lean + Math.sign(s.vx || 1) * q * 0.7, flap: 1.3, hop: Math.sin(q * 3.1) * 5 * k }); }
+    if (!s.wet) {                           /* tips over the edge, then drops faster and faster; no hop */
+      const q = s.t / DROP, side = Math.abs(s.ux) > 0.25 ? Math.sign(s.ux) : 0;
+      penguin(this.c, x, this.Y(s.y) + R * k * 0.3 + THICK * k * 0.9 * q * q, R * k * 0.92, s.team, { lean: s.lean + side * q * 0.95, look: s.ux, lookY: s.uy, flap: 0.35, squash: side ? 0 : q * 0.2 });
+    }
     else {
       /* pops up smiling, paddles off, then ducks under */
-      const up = Math.min(1, Math.max(0, (s.t - 0.42) * 6)), duck = Math.max(0, (s.t - SWIM + 0.35) / 0.35), bob = this.still ? 0 : Math.sin(t * 9 + s.i) * 0.07, way = Math.sign(s.vx) * Math.min(1, Math.abs(s.vx) / 12);
+      const up = Math.min(1, Math.max(0, (s.t - DROP - 0.06) * 6)), duck = Math.max(0, (s.t - SWIM + 0.35) / 0.35), bob = this.still ? 0 : Math.sin(t * 9 + s.i) * 0.07, way = Math.sign(s.vx) * Math.min(1, Math.abs(s.vx) / 12);
       this.c.fillStyle = this.P.wave; this.c.beginPath(); this.c.ellipse(x, base, R * k * 1.5, R * k * 0.45, 0, 0, 7); this.c.fill();
       if (up) penguin(this.c, x, base, R * k, s.team, { sink: 2.6 - 1.9 * up + 1.9 * duck + bob, look: way, lean: this.still ? 0 : Math.sin(t * 9 + s.i) * 0.1, flap: this.still ? 0.8 : 0.8 + Math.sin(t * 18) * 0.5 });
     }
