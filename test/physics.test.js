@@ -6,7 +6,7 @@ import { plan } from '../js/ai.js';
 
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ''} ${a} vs ${b}`);
 const body = (x, y, team) => ({ x, y, vx: 0, vy: 0, team, alive: true });
-const lone = (...p) => ({ round: 0, h: 100, ice: iceberg('square', 2), players: 2, each: 4, men: [], p });
+const lone = (...p) => ({ round: 0, h: 100, ice: iceberg('square', 2), players: 2, each: 4, men: [], slick: [], p });
 const aims = (...a) => [a, []];
 const rndAims = r => Array.from({ length: 4 }, () => G.tidyAim([(r() * 2 - 1) * 1700, (r() * 2 - 1) * 1700]));
 
@@ -197,10 +197,10 @@ test('the second hard hit makes a snowman crumble, and gentle ones never do', ()
 test('snowmen are fair, spaced, fall in with the ice, and every game still ends', () => {
   const r = G.random(12); let slow = 0;
   for (const shape of SHAPES) for (const n of [2, 3, 4]) for (let seed = 0; seed < 120; seed++) {
-    const t0 = performance.now(), s = G.newGame(seed, n, shape, true), a = 2 * Math.PI / n, f = s.ice.flip; slow = Math.max(slow, performance.now() - t0);
+    const t0 = performance.now(), s = G.newGame(seed, n, shape, 'both'), a = 2 * Math.PI / n, f = s.ice.flip; slow = Math.max(slow, performance.now() - t0);
     const next = (x, y) => f ? [x * f[0] + y * f[1], x * f[1] - y * f[0]] : [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
-    assert.equal(s.men.length, n); assert.equal(G.newGame(seed, n, shape).men.length, 0);
-    for (const [list, e] of [[s.p, s.each], [s.men, 1]]) list.forEach((p, i) => { const q = list[(i + e) % list.length], [x, y] = next(p.x, p.y); near(q.x, x, 1e-9); near(q.y, y, 1e-9); });
+    assert.equal(s.men.length, n); assert.equal(s.slick.length, n); assert.equal(G.newGame(seed, n, shape).men.length, 0);
+    for (const [list, e] of [[s.p, s.each], [s.men, 1], [s.slick, 1]]) list.forEach((p, i) => { const q = list[(i + e) % list.length], [x, y] = next(p.x, p.y); near(q.x, x, 1e-9); near(q.y, y, 1e-9); });
     s.men.forEach((m, i) => {
       for (const p of s.p) assert.ok(Math.hypot(p.x - m.x, p.y - m.y) >= G.R + G.M + 3.999);
       for (let j = 0; j < i; j++) assert.ok(Math.hypot(m.x - s.men[j].x, m.y - s.men[j].y) >= 2 * G.R + 2 * G.M + 3.999);
@@ -214,16 +214,34 @@ test('snowmen are fair, spaced, fall in with the ice, and every game still ends'
   }
   assert.ok(slow < 60, 'slowest start ' + slow);
   for (const shape of SHAPES) {
-    const s = G.newGame(3, 4, shape, true); let sank = 0;
+    const s = G.newGame(3, 4, shape, 'men'); let sank = 0;
     while (s.h > 0) G.shrink(s, k => { if (k === 'topple') sank++; });
     assert.equal(sank, 4); assert.ok(s.men.every(m => !m.alive));
   }
 });
 
-test('no seat has an advantage with snowmen', () => {
+test('obstacles are snowmen, slippery patches or both, about equally often', () => {
+  const n = { men: 0, slick: 0, both: 0 };
+  for (let seed = 0; seed < 600; seed++) { const s = G.newGame(seed, 2, 'square', true); n[s.men.length ? s.slick.length ? 'both' : 'men' : 'slick']++; assert.ok(s.men.length || s.slick.length); }
+  for (const k in n) assert.ok(n[k] > 150, k + ' ' + n[k]);
+  const plain = G.newGame(5, 2, 'square'); assert.equal(plain.men.length + plain.slick.length, 0);
+});
+
+test('slippery patches are matched, clear of the edge, and carry a penguin farther', () => {
+  for (const shape of SHAPES) for (const n of [2, 3, 4]) for (let seed = 0; seed < 60; seed++) {
+    const s = G.newGame(seed, n, shape, 'slick'), t = 2 * Math.PI / n, f = s.ice.flip;
+    for (const q of s.slick) for (const [x, y] of q.p) assert.ok(onIce(x, y, 95, s.ice) && Math.hypot(x - q.x, y - q.y) <= q.r + 1e-9);
+    s.slick.forEach((q, i) => q.p.forEach(([x, y], j) => { const [u, v] = f ? [x * f[0] + y * f[1], x * f[1] - y * f[0]] : [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)], w = s.slick[(i + 1) % n].p[j]; near(w[0], u, 1e-9); near(w[1], v, 1e-9); }));
+  }
+  const go = slick => { const s = { ...lone(body(-60, 0, 0), body(0, 80, 1)), slick }; G.launch(s, aims([600, 0])); while (G.step(s)); return s.p[0].x; };
+  const box = [{ x: -20, y: 0, r: 30, p: [[-35, -15], [-5, -15], [-5, 15], [-35, 15]] }];
+  near(go([]), 0, 0.5); assert.ok(go(box) > 20 && go(box) < 26, 'farther by most of the patch: ' + go(box));
+});
+
+test('no seat has an advantage with snowmen and slippery patches', () => {
   const r = G.random(13);
   for (const shape of SHAPES) for (let seed = 0; seed < 100; seed++) {
-    const s = G.newGame(seed, 2, shape, true), t = G.copy(s), f = s.ice.flip, other = (x, y) => f ? [x * f[0] + y * f[1], x * f[1] - y * f[0]] : [-x, -y];
+    const s = G.newGame(seed, 2, shape, 'both'), t = G.copy(s), f = s.ice.flip, other = (x, y) => f ? [x * f[0] + y * f[1], x * f[1] - y * f[0]] : [-x, -y];
     G.launch(s, [rndAims(r), rndAims(r)]);
     t.p.forEach((p, i) => { const q = s.p[(i + 4) % 8]; [p.vx, p.vy] = other(q.vx, q.vy); });
     while (G.step(s)); while (G.step(t));

@@ -56,6 +56,11 @@ function blob(n, rnd) {
   /* flip: how to get from one player's spot to the other's on mirrored ice, as [a, b]: x, y becomes ax + by, bx - ay */
   return { p: v.map(([x, y]) => [x * C - y * S, x * S + y * C]), flip: mirror ? [C * C - S * S, 2 * C * S] : null };
 }
+/* the outline of a slippery patch around 0, 0: lumpy, and reaching at most 1 */
+export function puddle(rnd) {
+  const wide = 0.72 + 0.28 * rnd(), up = rnd() < 0.5;
+  return rounded(at(TWELVE.filter((_, i) => i % 2 === 0), () => 0.76 + 0.24 * rnd()), 9, 6).map(([x, y]) => up ? [x * wide, y] : [x, y * wide]);
+}
 const fill = p => { const big = p.reduce((m, [x, y]) => Math.max(m, Math.abs(x), Math.abs(y)), 0); return p.map(([x, y]) => [x / big, y / big]); };
 /* how much ice an outline has */
 export const area = p => p.reduce((sum, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return sum + x * v - y * u; }, 0) / 2;
@@ -95,7 +100,10 @@ export function onIce(x, y, h, ice) {
   if (h <= 0 || d < o * o) return false;
   if (d <= ice.near * h * h) return true;
   if (d > ice.far * h * h) return false;
-  const u = x / h, v = y / h, p = ice.p;
+  return within(ice.p, x / h, y / h);
+}
+/* is u, v inside this outline? */
+export function within(p, u, v) {
   let inside = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
     const a = p[i], b = p[j];

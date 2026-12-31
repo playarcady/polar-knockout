@@ -2,13 +2,14 @@
    Online, both players run this on their own device and must get exactly the same answer,
    so it uses only + - * / and Math.sqrt (which every browser rounds the same way) and a fixed time step. */
 
-import { iceberg, onIce, holeAt } from './shapes.js';
+import { iceberg, onIce, holeAt, puddle, within } from './shapes.js';
 
 export const MOST = 4;          // players in one game
 export const each = n => n === 2 ? 4 : 3;   // penguins per player
 export const R = 10;            // penguin radius; the ice starts 200 across
 export const M = 9;             // radius of a snowman
 export const SOFT = 0.12;       // snow soaks up a hit: this is all the bounce there is
+export const SLICK = 0.2;       // how much grip there is on a slippery patch, compared with the rest of the ice
 export const HARD = 20;         // how fast a penguin must hit a snowman to dent it; the second such hit makes it crumble
 export const START = 100;       // half the width of the ice at the start
 export const SHRINK = 7;        // how much comes off each side after a round
@@ -34,6 +35,8 @@ export function random(seed) {
    matches when turned the same way (see shapes.js). */
 const TURN = { 2: [-1, 0], 3: [-0.5, 0.8660254037844386], 4: [0, 1] };   // cosine and sine of one player's turn
 export function newGame(seed, players = 2, shape = 'square', obstacles = false) {
+  /* with obstacles on, a game gets snowmen, slippery patches or both; naming one asks for just that */
+  const kind = obstacles === true ? ['men', 'slick', 'both'][Math.floor(random(seed ^ 0x2f6e2b1)() * 3)] : obstacles, some = k => kind === k || kind === 'both';
   const rnd = random(seed), gap = 2 * R + 6, n = each(players), mould = random(seed ^ 0x5bd1e995), safe = START - 24, [c, d] = TURN[players];
   const turns = (x, y) => {
     if (ice.flip) return [[x, y], [x * ice.flip[0] + y * ice.flip[1], x * ice.flip[1] - y * ice.flip[0]]];   /* mirrored ice, for two players: mirrored spots */
@@ -51,14 +54,23 @@ export function newGame(seed, players = 2, shape = 'square', obstacles = false) 
     if (spots.length < n) continue;
     /* one snowman for each player, matched the same way, with room for a penguin to get past */
     let men = [];
-    for (let tries = 0; obstacles && !men.length && tries < 200; tries++) {
+    for (let tries = 0; some('men') && !men.length && tries < 200; tries++) {
       const all = turns((rnd() * 2 - 1) * START, (rnd() * 2 - 1) * START), far = (a, b, d) => (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) >= d * d;
       if (all.every(clear) && all.slice(1).every(q => far(all[0], q, 2 * M + 2 * R + 4)) && spots.every(o => o.every(q => far(all[0], q, M + R + 4)))) men = all.map(([x, y]) => ({ x, y, alive: true, hits: 0 }));
     }
-    if (obstacles && !men.length) continue;
+    if (some('men') && !men.length) continue;
+    /* one slippery patch for each player, matched the same way, clear of the edge, the snowmen and each other */
+    let slick = [];
+    for (let tries = 0; some('slick') && !slick.length && tries < 300; tries++) {
+      const r = (players === 2 ? 27 : 21) + 6 * rnd(), all = turns((rnd() * 2 - 1) * START, (rnd() * 2 - 1) * START), gapped = (a, x, y, d) => (a[0] - x) * (a[0] - x) + (a[1] - y) * (a[1] - y) >= d * d;
+      if (!all.every(clear) || !all.slice(1).every(q => gapped(all[0], q[0], q[1], 2 * r + 4)) || !men.every(m => gapped(all[0], m.x, m.y, r + M))) continue;
+      const seats = puddle(rnd).map(([x, y]) => turns(all[0][0] + x * r, all[0][1] + y * r));
+      if (seats.every(o => onIce(o[0][0], o[0][1], START - 6, ice))) slick = all.map(([x, y], t) => ({ x, y, r, p: seats.map(o => o[t]) }));
+    }
+    if (some('slick') && !slick.length) continue;
     const p = [];
     for (let team = 0; team < players; team++) for (const o of spots) p.push({ x: o[team][0], y: o[team][1], vx: 0, vy: 0, team, alive: true });
-    return { round: 0, h: START, shape, ice, players, each: n, p, obstacles, men };
+    return { round: 0, h: START, shape, ice, players, each: n, p, obstacles, men, slick };
   }
 }
 
@@ -88,6 +100,9 @@ export function launch(s, aims) {
   });
 }
 
+/* is this spot on a slippery patch? */
+export const slippery = (s, x, y) => s.slick.some(q => (x - q.x) * (x - q.x) + (y - q.y) * (y - q.y) <= q.r * q.r && within(q.p, x, y));
+
 /* move everything on by one tick; tells `on` about hits and falls; returns whether anything still moves */
 export function step(s, dt = STEP, on) {
   const P = s.p;
@@ -96,7 +111,7 @@ export function step(s, dt = STEP, on) {
     if (!p.alive) continue;
     const v = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
     if (v === 0) continue;
-    const w = Math.max(0, v - FRICTION * dt), mid = (v + w) / 2 * dt / v;
+    const w = Math.max(0, v - FRICTION * (slippery(s, p.x, p.y) ? SLICK : 1) * dt), mid = (v + w) / 2 * dt / v;
     p.x += p.vx * mid; p.y += p.vy * mid;
     p.vx *= w / v; p.vy *= w / v;
     if (w > 0) moving = true;

@@ -208,7 +208,7 @@ function confetti() {
 function event(kind, e) {
   if (kind === 'hit') { if (e.v > 4) play.hit(e.v); const w = Math.min(0.2, e.v / 500); spin[e.i].wob = Math.max(spin[e.i].wob, w); spin[e.j].wob = Math.max(spin[e.j].wob, w); }
   else if (kind === 'bump') { if (e.v > 4) play.thud(e.v); spin[e.i].wob = Math.max(spin[e.i].wob, Math.min(0.2, e.v / 500)); scene.knock(e.m, e.v, s.p[e.i].x < s.men[e.m].x ? -1 : 1); }
-  else if (kind === 'smash') { play.crumble(); scene.melt(e.x, e.y); }
+  else if (kind === 'smash') { play.crumble(); scene.melt(e.m, e.x, e.y); }
   else if (kind === 'topple') scene.fallIn({ ...e, man: true, dented: s.men[e.m].hits > 0 }, e.m);
   else { scene.fallIn({ ...e, team: s.p[e.i].team }, e.i); hud(); }
 }
@@ -292,7 +292,7 @@ function keepRoom() {
 function share() {
   if (!net.room) return;
   keepRoom();
-  net.room.presence({ v: 7, k: net.k, shape: prefs.shape, men: prefs.men, name: prefs.nick, chat: chat.out, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out, tally: net.tally }).catch(() => {});
+  net.room.presence({ v: 8, k: net.k, shape: prefs.shape, men: prefs.men, name: prefs.nick, chat: chat.out, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out, tally: net.tally }).catch(() => {});
 }
 function setGame(g, old = {}) {
   const n = g.slots.length, e = G.each(n), was = net.g;
@@ -337,7 +337,7 @@ function startOnline(shape = prefs.shape, men = prefs.men) {
 function carryOn() { for (const t of missing()) net.out[t] = s.round; hud(); prompt(); share(); check(); }
 function hear(list) {
   if (mode !== 'online' || !net.room) return;
-  const ps = list.map(x => x.presence).filter(p => p?.v === 7 && okSlot(p.slot) && typeof p.k === 'string');
+  const ps = list.map(x => x.presence).filter(p => p?.v === 8 && okSlot(p.slot) && typeof p.k === 'string');
   /* two people who joined at the same moment can pick the same place: one of them moves */
   if (net.lock === 0 && !net.g?.slots.includes(net.slot) && ps.some(p => p.slot === net.slot && p.k < net.k)) {
     const free = [1, 2, 3].find(i => !ps.some(p => p.slot === i));
