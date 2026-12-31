@@ -2,7 +2,7 @@
    Online, both players run this on their own device and must get exactly the same answer,
    so it uses only + - * / and Math.sqrt (which every browser rounds the same way) and a fixed time step. */
 
-import { iceberg, onIce, holeAt, puddle, within } from './shapes.js';
+import { iceberg, onIce, holds, holeAt, puddle, within, room, covers } from './shapes.js';
 
 export const MOST = 4;          // players in one game
 export const each = n => n === 2 ? 4 : 3;   // penguins per player
@@ -11,6 +11,8 @@ export const M = 9;             // radius of a snowman
 export const SOFT = 0.12;       // snow soaks up a hit: this is all the bounce there is
 export const SLICK = 40;        // a slippery patch speeds a sliding penguin up by this much, units per second squared...
 export const TOP = 135;         // ...up to this speed, just over the fastest launch
+export const BUSY = 0.085;     // how much of the ice the obstacles take up: snowmen first, then patches fill what is left
+export const GRIP = 4;          // how far past the edge a penguin's middle can go before it falls
 export const HARD = 20;         // how fast a penguin must hit a snowman to dent it; the second such hit makes it crumble
 export const START = 100;       // half the width of the ice at the start
 export const SHRINK = 7;        // how much comes off each side after a round
@@ -62,10 +64,11 @@ export function newGame(seed, players = 2, shape = 'square', obstacles = false) 
     if (some('men') && !men.length) continue;
     /* one slippery patch for each player, matched the same way, clear of the edge, the snowmen and each other */
     let slick = [];
+    const spare = (BUSY * room(ice, START) - men.length * 3.14159 * M * M) / players;
     for (let tries = 0; some('slick') && !slick.length && tries < 300; tries++) {
-      const r = (players === 2 ? 27 : 21) + 6 * rnd(), all = turns((rnd() * 2 - 1) * START, (rnd() * 2 - 1) * START), gapped = (a, x, y, d) => (a[0] - x) * (a[0] - x) + (a[1] - y) * (a[1] - y) >= d * d;
+      const o = puddle(rnd), r = Math.sqrt(spare / covers(o)), all = turns((rnd() * 2 - 1) * START, (rnd() * 2 - 1) * START), gapped = (a, x, y, d) => (a[0] - x) * (a[0] - x) + (a[1] - y) * (a[1] - y) >= d * d;
       if (!all.every(clear) || !all.slice(1).every(q => gapped(all[0], q[0], q[1], 2 * r + 4)) || !men.every(m => gapped(all[0], m.x, m.y, r + M))) continue;
-      const seats = puddle(rnd).map(([x, y]) => turns(all[0][0] + x * r, all[0][1] + y * r));
+      const seats = o.map(([x, y]) => turns(all[0][0] + x * r, all[0][1] + y * r));
       if (seats.every(o => onIce(o[0][0], o[0][1], START - 6, ice))) slick = all.map(([x, y], t) => ({ x, y, r, p: seats.map(o => o[t]) }));
     }
     if (some('slick') && !slick.length) continue;
@@ -101,8 +104,11 @@ export function launch(s, aims) {
   });
 }
 
-/* is this spot on a slippery patch? */
-export const slippery = (s, x, y) => s.slick.some(q => (x - q.x) * (x - q.x) + (y - q.y) * (y - q.y) <= q.r * q.r && within(q.p, x, y));
+/* is this spot on a slippery patch? patches shrink where they are, along with the ice */
+export const slippery = (s, x, y) => s.h > 0 && s.slick.some(q => {
+  const u = (x - q.x) * START / s.h, v = (y - q.y) * START / s.h;
+  return u * u + v * v <= q.r * q.r && within(q.p, q.x + u, q.y + v);
+});
 
 /* move everything on by one tick; tells `on` about hits and falls; returns whether anything still moves */
 export function step(s, dt = STEP, on) {
@@ -156,9 +162,9 @@ export function step(s, dt = STEP, on) {
 
 function sink(s, on) {
   s.p.forEach((p, i) => {
-    if (p.alive && !onIce(p.x, p.y, s.h, s.ice)) { p.alive = false; on?.('fall', { i, x: p.x, y: p.y, vx: p.vx, vy: p.vy }); }
+    if (p.alive && !holds(p.x, p.y, s.h, s.ice, GRIP)) { p.alive = false; on?.('fall', { i, x: p.x, y: p.y, vx: p.vx, vy: p.vy }); }
   });
-  s.men.forEach((o, m) => { if (o.alive && !onIce(o.x, o.y, s.h, s.ice)) { o.alive = false; on?.('topple', { m, x: o.x, y: o.y, vx: 0, vy: 0 }); } });
+  s.men.forEach((o, m) => { if (o.alive && !holds(o.x, o.y, s.h, s.ice, GRIP)) { o.alive = false; on?.('topple', { m, x: o.x, y: o.y, vx: 0, vy: 0 }); } });
 }
 
 /* the edge breaks off, taking anyone standing on it */

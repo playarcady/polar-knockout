@@ -59,7 +59,7 @@ function blob(n, rnd) {
 /* the outline of a slippery patch around 0, 0: lumpy, and reaching at most 1 */
 export function puddle(rnd) {
   const wide = 0.72 + 0.28 * rnd(), up = rnd() < 0.5;
-  return rounded(at(TWELVE.filter((_, i) => i % 2 === 0), () => 0.76 + 0.24 * rnd()), 9, 6).map(([x, y]) => up ? [x * wide, y] : [x, y * wide]);
+  return rounded(at(TWELVE.filter((_, i) => i % 3 !== 1), () => 0.62 + 0.38 * rnd()), 0.26, 4).map(([x, y]) => up ? [x * wide, y] : [x, y * wide]);
 }
 const fill = p => { const big = p.reduce((m, [x, y]) => Math.max(m, Math.abs(x), Math.abs(y)), 0); return p.map(([x, y]) => [x / big, y / big]); };
 /* how much ice an outline has */
@@ -91,6 +91,9 @@ function finish(p, hole, flip = null) {
   });
   return { p, near, far, hole, flip, size: p.reduce((m, [x, y]) => Math.max(m, Math.abs(x), Math.abs(y)), 1) };   /* size: how far it reaches, for the view */
 }
+/* how much ice there is at size h, less any hole; and how much an outline drawn at full size covers */
+export const room = (ice, h) => area(ice.p) * h * h - 3.14159 * holeAt(ice, h) * holeAt(ice, h);
+export const covers = p => area(p);
 /* the ring's hole opens up a little as the outside breaks away */
 export const holeAt = (ice, h) => ice.hole ? ice.hole * 100 + (100 - h) * 0.25 : 0;
 
@@ -101,6 +104,20 @@ export function onIce(x, y, h, ice) {
   if (d <= ice.near * h * h) return true;
   if (d > ice.far * h * h) return false;
   return within(ice.p, x / h, y / h);
+}
+/* the same, but good for a little way past the edge too */
+export function holds(x, y, h, ice, grip) {
+  if (onIce(x, y, h, ice)) return true;
+  const d = x * x + y * y, o = holeAt(ice, h), out = Math.sqrt(ice.far) * h + grip;
+  if (h <= 0 || d > out * out) return false;
+  if (d < o * o) return o - Math.sqrt(d) <= grip;
+  const P = ice.p, reach = grip * grip;      /* plain loop: the computer asks this a great many times */
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const ax = P[j][0] * h, ay = P[j][1] * h, dx = P[i][0] * h - ax, dy = P[i][1] * h - ay, px = x - ax, py = y - ay;
+    const l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, (px * dx + py * dy) / l)) : 0, ex = px - t * dx, ey = py - t * dy;
+    if (ex * ex + ey * ey <= reach) return true;
+  }
+  return false;
 }
 /* is u, v inside this outline? */
 export function within(p, u, v) {

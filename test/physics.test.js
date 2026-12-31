@@ -240,6 +240,25 @@ test('slippery patches are matched, clear of the edge, and speed a penguin up', 
   assert.ok(go(box, 1150)[2] <= G.TOP);
 });
 
+test('obstacles take up the same share of any iceberg, and patches shrink with it', () => {
+  const size = p => Math.abs(p.reduce((t, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return t + x * v - u * y; }, 0)) / 2;
+  for (const shape of SHAPES) for (const n of [2, 3, 4]) for (const kind of ['slick', 'both']) for (let seed = 0; seed < 25; seed++) {
+    const s = G.newGame(seed, n, shape, kind), hole = holeAt(s.ice, 100), ice = size(s.ice.p) * 1e4 - Math.PI * hole * hole;
+    near((s.slick.reduce((t, q) => t + size(q.p), 0) + s.men.length * Math.PI * G.M * G.M) / ice, G.BUSY, 1e-4);
+  }
+  const s = { ...lone(), slick: [{ x: 10, y: 0, r: 30, p: [[-10, -20], [30, -20], [30, 20], [-10, 20]] }] };
+  assert.ok(G.slippery(s, 28, 0)); s.h = 50; assert.ok(!G.slippery(s, 28, 0)); assert.ok(G.slippery(s, 18, 0)); s.h = 0; assert.ok(!G.slippery(s, 10, 0));
+});
+
+test('a penguin hangs on a little way past the edge, all the way round, and then falls', () => {
+  for (const shape of SHAPES) for (const h of [100, 72]) { const ice = iceberg(shape, 2, G.random(4)), n = ice.p.length;
+    ice.p.forEach(([x, y], i) => { const [u, v] = ice.p[(i + 1) % n], dx = u - x, dy = v - y, l = Math.hypot(dx, dy); if (l * h < 1) return;
+      const at = g => { const s = { ...lone(body((x + u) / 2 * h + dy / l * g, (y + v) / 2 * h - dx / l * g, 0), body(0, 30, 1)), h, ice }; G.step(s); return s.p[0].alive; };
+      assert.ok(at(G.GRIP - 0.1)); if (shape === 'square') assert.ok(!at(G.GRIP + 0.1)); }); }
+  const ring = iceberg('ring', 2), o = holeAt(ring, 100), at = x => { const s = { ...lone(body(x, 0, 0), body(0, 60, 1)), ice: ring }; G.step(s); return s.p[0].alive; };
+  assert.ok(at(o - G.GRIP + 0.1)); assert.ok(!at(o - G.GRIP - 0.1));
+});
+
 test('no seat has an advantage with snowmen and slippery patches', () => {
   const r = G.random(13);
   for (const shape of SHAPES) for (let seed = 0; seed < 100; seed++) {
