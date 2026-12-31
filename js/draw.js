@@ -337,7 +337,6 @@ export class Scene {
       c.restore();
     }
     for (const o of s.men) if (o.alive) { c.fillStyle = P.shade; c.beginPath(); c.ellipse(this.X(o.x), this.Y(o.y), M * k, M * k * TILT, 0, 0, 7); c.fill(); }
-    c.save(); if (hasIce(s.ice, h)) { this.slab(h); c.clip('evenodd'); }   /* shadows and rings lie on the ice, never on the water */
     for (const { p, i } of up) {
       const x = this.X(p.x), y = this.Y(p.y), on = v.mine === p.team;
       c.fillStyle = P.shade; c.beginPath(); c.ellipse(x, y, R * k, R * k * TILT, 0, 0, 7); c.fill();
@@ -345,7 +344,6 @@ export class Scene {
       if (on) { const q = this.still ? 0.5 : (v.t * 0.8 + i * 0.13) % 1; c.globalAlpha = (1 - q) * 0.7; c.beginPath(); c.ellipse(x, y, R * k * (1 + q * 0.5), R * k * TILT * (1 + q * 0.5), 0, 0, 7); c.stroke(); c.globalAlpha = 1; }
       if (v.active === i) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.ellipse(x, y, R * k * 1.22, R * k * 1.22 * TILT, 0, 0, 7); c.stroke(); }
     }
-    c.restore();
     const aimOf = i => { const a = v.aims[s.p[i].team]; return a ? a[i % s.each] : null; };
     for (const q of this.gone) if (onIce(q.x, q.y, h, s.ice)) this.fading(q);
     const men = s.men.map((o, m) => ({ o, m })).filter(q => q.o.alive).sort((a, b) => a.o.y - b.o.y);
@@ -356,10 +354,7 @@ export class Scene {
       let lx = 0, ly = 0;
       if (moving > 1) { lx = p.vx / moving; ly = p.vy / moving; } else if (a && (a[0] || a[1])) { const l = Math.hypot(a[0], a[1]); lx = a[0] / l; ly = a[1] / l; }
       const fast = Math.min(1, moving / 90), idle = this.still ? 0 : Math.sin(v.t * 2.2 + i * 1.7) * 0.012;
-      /* hanging over the edge: the feet keep to the ice */
-      const d = Math.hypot(p.x, p.y) || 1, way = d < holeAt(s.ice, h) + 1 ? -1 : 1, ox = p.x / d * way, oy = p.y / d * way; let over = 0;
-      while (over < 9 && hasIce(s.ice, h) && !onIce(p.x - ox * over, p.y - oy * over, h, s.ice)) over += 0.25;
-      penguin(c, this.X(p.x - ox * over * 0.8), this.Y(p.y - oy * over * 0.8) + R * k * 0.3, R * k * 0.92, p.team, {
+      penguin(c, this.X(p.x), this.Y(p.y) + R * k * 0.3, R * k * 0.92, p.team, {
         look: lx, lookY: ly, lean: lx * fast * 0.32 + (m.wob || 0) * Math.sin(v.t * 26), flap: fast * 1.1 + (m.wob || 0), squash: idle + (m.wob || 0) * 0.25,
         blink: !this.still && (v.t + i * 1.31) % 4.3 < 0.13, hop: v.cheer === p.team && !this.still ? Math.abs(Math.sin(v.t * 6 + i)) * 7 * k : 0 });
     }
