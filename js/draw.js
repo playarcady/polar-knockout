@@ -2,7 +2,7 @@
 import { R, M, SHRINK, START, random } from './physics.js';
 import { iceberg, holeAt, onIce, CIRCLE } from './shapes.js';
 
-const TILT = 0.84, THICK = 11, DROP = 0.42, SWIM = 2.1, MELT = 0.9;   // seconds to fall in, and until a swimmer is out of view
+const TILT = 0.84, THICK = 11, DROP = 0.42, SWIM = 2.1, MELT = 2.2;   // seconds to fall in, and until a swimmer is out of view
 const DAY = {
   sky: ['#8fcbd9', '#fbe3cd'], sun: '#fff6d8', glow: 'rgba(255,236,190,.75)', far: ['#c9dbe6', '#f3dfd8'], mid: ['#e9f4f8', '#9fc3d6'],
   sea: ['#4aa3ae', '#1d6f86', '#125268'], wave: 'rgba(225,250,250,.34)', ice: ['#ffffff', '#dff1f6'], side: ['#b9e0ea', '#7cbdd2'], foam: 'rgba(235,252,253,.6)', deep: 'rgba(8,60,82,.28)', rim: '#ffffff',
@@ -89,24 +89,23 @@ export function penguin(c, x, y, s, team, o = {}) {
   c.restore();
 }
 
-/* A snowball, shaded underneath, in pixels. */
-function snowball(c, x, y, rx, ry, [snow, dim], edge) {
-  c.save(); c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fillStyle = dim; c.fill(); c.save(); c.clip();
-  c.fillStyle = snow; c.beginPath(); c.ellipse(x - rx * 0.1, y - ry * 0.2, rx, ry, 0, 0, 7); c.fill(); c.restore();
-  if (edge) { c.strokeStyle = edge; c.stroke(); } c.restore();
+/* A snowball in pixels: no outline, just shade underneath, soft blue at the sides and light on top, so it shows on white ice. */
+function snowball(c, x, y, rx, ry, [light, side, shade]) {
+  const oval = (f, dx, dy, k) => { c.fillStyle = f; c.beginPath(); c.ellipse(x + rx * dx, y + ry * dy, rx * k, ry * k, 0, 0, 7); c.fill(); };
+  c.save(); c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.clip();
+  oval(shade, 0, 0, 1.05); oval(side, -0.05, -0.12, 0.98); oval(light, -0.1, -0.1, 0.8); c.restore();
 }
-const SNOW = night => night ? ['#f4f8ff', '#a9bee1', '#5d79ad'] : ['#ffffff', '#b4d7e5', '#5b94ad'];
+const SNOW = night => night ? ['#f7faff', '#d3dff3', '#93abd4'] : ['#ffffff', '#c0dde9', '#8dbccf'];
 
 /* A snowman standing with its feet at (x, y); s is its radius in pixels. Drawn like the penguins: flat colours,
-   a thin outline, the same eyes and cheeks. `hit` is how far it is pushed in just now, from 0 to 1, and `from` is the
-   side it was hit on. After one hard hit it stays slumped, with loose snow round its foot and a drooping nose. `plain` leaves the outline off. */
+   the same eyes and cheeks, but no outline, so it stays in the background. `hit` is how far it is pushed in just now, from 0 to 1, and `from` is the
+   side it was hit on. After one hard hit it stays slumped, with a drooping nose. */
 export function snowman(c, x, y, s, o = {}) {
-  const { lean = 0, night = false, dented = false, hit = 0, from = 1, plain = false } = o, C = SNOW(night), low = dented ? 0.16 : 0;
+  const { lean = 0, night = false, dented = false, hit = 0, from = 1 } = o, C = SNOW(night), low = dented ? 0.16 : 0;
   const el = (ex, ey, rx, ry, f) => { c.fillStyle = f; c.beginPath(); c.ellipse(ex * s, ey * s, rx * s, ry * s, 0, 0, 7); c.fill(); };
-  const ball = (bx, by, rx, ry) => snowball(c, bx * s, by * s, rx * s, ry * s, C, !plain && C[2]);
-  c.save(); c.translate(x, y); c.rotate(lean - from * hit * 0.13); c.lineCap = c.lineJoin = 'round'; c.lineWidth = Math.max(1, s * 0.08);
+  const ball = (bx, by, rx, ry) => snowball(c, bx * s, by * s, rx * s, ry * s, C);
+  c.save(); c.translate(x, y); c.rotate(lean - from * hit * 0.13); c.lineCap = 'round'; c.lineWidth = Math.max(1, s * 0.08);
   c.scale(1 + hit * 0.09, 1 - hit * 0.13);  /* soft snow gives, then eases back */
-  if (dented) { ball(-0.84, -0.1, 0.36, 0.24); ball(0.88, -0.08, 0.32, 0.2); }
   ball(0, -0.72 + low / 2, 0.98 + low / 3, 0.76 - low / 2);
   el(0, -0.86 + low, 0.085, 0.085, '#2b3040'); el(0, -0.5 + low / 2, 0.085, 0.085, '#2b3040');
   c.translate(0, low * 1.5 * s); if (dented) { c.translate(0, -1.2 * s); c.rotate(-0.1); c.translate(0, 1.2 * s); }
@@ -116,6 +115,28 @@ export function snowman(c, x, y, s, o = {}) {
   el(-0.46, -1.66, 0.12, 0.08, 'rgba(240,120,120,.5)'); el(0.46, -1.66, 0.12, 0.08, 'rgba(240,120,120,.5)');
   c.save(); c.translate(-0.06 * s, -1.69 * s); if (dented) c.rotate(0.32);
   c.fillStyle = '#f08a2c'; c.beginPath(); c.moveTo(-0.04 * s, -0.1 * s); c.quadraticCurveTo(0.26 * s, -0.11 * s, 0.48 * s, 0.07 * s); c.quadraticCurveTo(0.18 * s, 0.13 * s, -0.02 * s, 0.09 * s); c.closePath(); c.fill(); c.restore();
+  c.restore();
+}
+
+/* The same snowman melting, m going from 0 to 1: the head sinks into the body, the body spreads into a low mound,
+   and the mound soaks away into the ice. */
+export function melting(c, x, y, s, m, o = {}) {
+  const C = SNOW(o.night), ease = (a, b) => { const t = Math.max(0, Math.min(1, (m - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const slump = ease(0, 0.6), sink = ease(0.02, 0.5), soak = ease(0.45, 1), w = (1.03 + 0.13 * slump) * (1 - 0.5 * soak), h = (0.68 - 0.2 * slump) * (1 - 0.72 * soak);
+  const mix = (a, b, t) => a + (b - a) * t, ball = (bx, by, rx, ry) => snowball(c, bx * s, by * s, rx * s, ry * s, C);
+  const el = (ex, ey, rx, ry, f) => { c.fillStyle = f; c.beginPath(); c.ellipse(ex * s, ey * s, rx * s, ry * s, 0, 0, 7); c.fill(); };
+  const hw = mix(0.72, 0.62, sink), hh = mix(0.64, 0.34, sink), hy = mix(-1.54, 0.06 - h, sink), face = 1 - ease(0.12, 0.42), all = c.globalAlpha;
+  c.save(); c.translate(x, y); c.globalAlpha = all * (1 - ease(0.62, 1));
+  ball(0, 0.06 - h, w, h);
+  /* once the head is down inside the body, one smooth mound is left */
+  if (sink < 1) { c.save(); c.beginPath(); c.rect(-3 * s, -4 * s, 6 * s, (4 + mix(-1, 0.06 - h, sink)) * s); c.clip(); c.globalAlpha *= 1 - ease(0.28, 0.42); ball(0, hy, hw, hh); c.restore(); }
+  if (face > 0) {                           /* the face goes soft as it sinks */
+    c.globalAlpha *= face; const k = hh / 0.64;
+    for (const d of [-1, 1]) { el(d * 0.27, hy - 0.1 * k, 0.095, 0.12 * k, '#1b1a22'); el(d * 0.46, hy + 0.12 * k, 0.12, 0.08 * k, 'rgba(240,120,120,.5)'); }
+    el(0, -h - 0.02, 0.085, 0.085 * h / 0.68, '#2b3040');
+    c.translate(-0.06 * s, (hy + 0.09 * k + 0.25 * sink) * s); c.rotate(0.32 + 0.6 * sink); c.fillStyle = '#f08a2c';
+    c.beginPath(); c.moveTo(-0.04 * s, -0.1 * s); c.quadraticCurveTo(0.26 * s, -0.11 * s, 0.48 * s, 0.07 * s); c.quadraticCurveTo(0.18 * s, 0.13 * s, -0.02 * s, 0.09 * s); c.closePath(); c.fill();
+  }
   c.restore();
 }
 
@@ -202,12 +223,12 @@ export class Scene {
     const v = Math.hypot(p.vx, p.vy), l = Math.max(Math.abs(ox), Math.abs(oy)) || 1, ux = v > 8 ? p.vx / v : ox / l, uy = v > 8 ? p.vy / v : oy / l;
     this.swim.push({ x: p.x, y: p.y, vx: ux * Math.max(20, v), vy: Math.max(-14, uy * Math.max(20, v)), ux, uy, t: 0, team: p.team, man: p.man, dented: p.dented, i, wet: false, hole, lean: o?.lean || 0 });
   }
-  /* a snowman that has taken its second hard hit settles a little and quietly fades away */
+  /* a snowman that has taken its second hard hit melts, leaving a damp patch that dries up behind it */
   melt(x, y) { this.gone.push({ x, y, t: 0 }); }
   fading(q) {
-    const m = q.t / MELT, z = this.k * this.d, cv = this.wisp ||= document.createElement('canvas'), n = Math.ceil(4 * M * z); cv.width = cv.height = n;   /* drawn aside first, so it fades as one */
-    const w = cv.getContext('2d'); w.translate(n / 2, n * 0.8); w.scale(1, 1 - 0.3 * m); snowman(w, 0, 0, M * z, { dented: true, plain: true, night: this.night });
-    this.c.save(); this.c.globalAlpha = (1 - m) * (1 - m); this.c.drawImage(cv, this.X(q.x) - n / 2 / this.d, this.Y(q.y) + M * this.k * 0.62 - n * 0.8 / this.d, n / this.d, n / this.d); this.c.restore();
+    const c = this.c, k = this.k, m = q.t / MELT, x = this.X(q.x), y = this.Y(q.y), a = Math.min(1, m * 1.7);
+    c.save(); c.globalAlpha = (1 - 0.6 * a) * Math.min(1, (1 - m) * 2.5); c.fillStyle = this.P.shade; c.beginPath(); c.ellipse(x, y + M * k * 0.42 * a, M * k * (1 + 0.14 * a), M * k * (TILT - 0.4 * a), 0, 0, 7); c.fill(); c.restore();
+    if (!this.still) melting(c, x, y + M * k * 0.62, M * k, m, { night: this.night });
   }
   /* a snowman gives way where a penguin runs into it, then eases back */
   knock(m, v, from) { const hit = Math.min(1, v / 70); if (hit > (this.rock[m]?.hit || 0)) this.rock[m] = { hit, from }; }
@@ -304,7 +325,7 @@ export class Scene {
       if (v.active === i) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.ellipse(x, y, R * k * 1.22, R * k * 1.22 * TILT, 0, 0, 7); c.stroke(); }
     }
     const aimOf = i => { const a = v.aims[s.p[i].team]; return a ? a[i % s.each] : null; };
-    for (const q of this.gone) this.fading(q);
+    for (const q of this.gone) if (onIce(q.x, q.y, h, s.ice)) this.fading(q);
     const men = s.men.map((o, m) => ({ o, m })).filter(q => q.o.alive).sort((a, b) => a.o.y - b.o.y);
     const stand = below => { while (men.length && men[0].o.y <= below) { const { o, m } = men.shift(); snowman(c, this.X(o.x), this.Y(o.y) + M * k * 0.62, M * k, { dented: o.hits > 0, hit: this.still ? 0 : this.rock[m]?.hit, from: this.rock[m]?.from, night: this.night }); } };
     for (const { p, i } of up) {
