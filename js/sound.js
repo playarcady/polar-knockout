@@ -26,8 +26,8 @@ export const play = {
   aim: () => tone(620, 700, 0.05, 0.04),
   launch: () => hiss(900, 2600, 0.7, 0.09),
   hit: v => { const k = Math.min(1, v / 110); tone(210 + 90 * k, 120, 0.09, 0.1 + 0.2 * k, 'triangle'); hiss(1800, 900, 0.05, 0.1 * k); },
-  thud: v => { const k = Math.min(1, v / 110); tone(150, 75, 0.12, 0.12 + 0.18 * k, 'sine'); hiss(700, 300, 0.1, 0.05 + 0.13 * k); },   /* a chunk of ice */
-  smash: () => { hiss(3200, 900, 0.16, 0.22, 1.2); [1500, 1950, 2500].forEach((f, i) => tone(f, f * 0.8, 0.09, 0.035, 'triangle', 0.03 + i * 0.05)); },
+  thud: v => { const k = Math.min(1, v / 110); tone(120, 55, 0.16, 0.12 + 0.18 * k, 'sine'); hiss(520, 220, 0.18, 0.08 + 0.2 * k, 0.6); },   /* into soft snow */
+  crumble: () => [0, 0.08, 0.17].forEach((w, i) => hiss(900 - i * 180, 260, 0.24, 0.22 - i * 0.05, 0.6, w)),
   splash: () => { hiss(1400, 350, 0.5, 0.28); tone(420, 160, 0.2, 0.08); tone(700, 1100, 0.09, 0.04, 'sine', 0.22); },
   crack: () => { [0, 0.07, 0.19].forEach((w, i) => hiss(2600 - i * 500, 700, 0.08, 0.2, 2, w)); tone(90, 50, 0.45, 0.16, 'triangle', 0.05); },
   win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.28, 0.1, 'triangle', i * 0.12)),

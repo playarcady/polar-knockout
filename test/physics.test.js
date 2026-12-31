@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../js/physics.js';
-import { SHAPES, area, ROOMY, iceberg, onIce, holeAt } from '../js/shapes.js';
+import { SHAPES, area, BIG, LEAST_ICE, iceberg, onIce, holeAt } from '../js/shapes.js';
 import { plan } from '../js/ai.js';
 
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ''} ${a} vs ${b}`);
@@ -124,12 +124,13 @@ test('bad or oversized aims are made safe', () => {
 test('every shape matches when turned from seat to seat, fits the screen, and is wide enough to stand on', () => {
   for (const shape of SHAPES) for (const n of [2, 3, 4]) for (let k = 0; k < (shape === 'random' ? 200 : 1); k++) {
     const ice = iceberg(shape, n, G.random(k)), t = 2 * Math.PI / n, r = G.random(k + 1);
-    assert.ok(ice.p.every(([x, y]) => Math.abs(x) <= 1 && Math.abs(y) <= 1));
+    assert.ok(ice.p.every(([x, y]) => Math.abs(x) <= BIG + 1e-9 && Math.abs(y) <= BIG + 1e-9));
     assert.ok(Math.sqrt(ice.near) > 0.3, shape + n + ' ' + Math.sqrt(ice.near));
-    assert.ok(area(ice.p) >= (shape === 'random' ? ROOMY : 2.2), shape + n + ' has room');
+    const room = area(ice.p) - Math.PI * ice.hole * ice.hole, square = area(iceberg('square', 2).p);
+    assert.ok(room >= LEAST_ICE && room <= square && room > 0.83 * square, shape + n + ' starts with ' + Math.round(room / square * 100) + '% of the square');
     let differ = 0;
     for (let q = 0; q < 400; q++) {
-      const x = r() * 220 - 110, y = r() * 220 - 110;
+      const x = r() * 240 - 120, y = r() * 240 - 120;
       const [u, v] = ice.flip ? [x * ice.flip[0] + y * ice.flip[1], x * ice.flip[1] - y * ice.flip[0]] : [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)];
       if (onIce(x, y, 100, ice) !== onIce(u, v, 100, ice)) differ++;
       if (shape !== 'ring' && onIce(x, y, 93, ice)) assert.ok(onIce(x, y, 100, ice), 'shrunken ice lies within the old ice');
@@ -169,15 +170,18 @@ test('no seat has an advantage on a random shape, turned or mirrored', () => {
   assert.ok(mirrored > 100 && mirrored < 220);
 });
 
-test('a penguin bounces off a chunk of ice, which stays put', () => {
+test('a snowman soaks up the hit and stays put, and slows a penguin that brushes past', () => {
   const s = { ...lone(body(-60, 0, 0), body(0, 80, 1)), men: [{ x: 0, y: 0, alive: true, hits: 0 }] };
   let bumps = 0;
   G.launch(s, aims([1000, 0]));
   while (G.step(s, G.STEP, k => { if (k === 'bump') bumps++; }));
-  assert.equal(bumps, 1); assert.ok(s.p[0].x < -(G.R + G.M) - 5, 'came back'); assert.deepEqual(s.men[0], { x: 0, y: 0, alive: true, hits: 1 });
+  assert.equal(bumps, 1); assert.ok(s.p[0].x <= -(G.R + G.M) && s.p[0].x > -(G.R + G.M) - 3, 'all but stopped'); assert.deepEqual(s.men[0], { x: 0, y: 0, alive: true, hits: 1 });
+  const go = men => { const q = { ...lone(body(-60, 16, 0), body(0, 80, 1)), men }; G.launch(q, aims([1000, 0])); while (G.step(q)); return q.p[0].x; };
+  const free = go([]), brushed = go([{ x: 0, y: 0, alive: true, hits: 0 }]);
+  assert.ok(brushed > 0 && brushed < free - 5, 'brushed past, but slower: ' + brushed + ' against ' + free);
 });
 
-test('the second hard hit breaks a chunk of ice, and gentle ones never do', () => {
+test('the second hard hit makes a snowman crumble, and gentle ones never do', () => {
   const at = (v, times) => {
     const s = { ...lone(body(-40, 0, 0), body(0, 80, 1)), men: [{ x: 0, y: 0, alive: true, hits: 0 }] }; let smashed = 0;
     for (let k = 0; k < times; k++) {
@@ -190,7 +194,7 @@ test('the second hard hit breaks a chunk of ice, and gentle ones never do', () =
   assert.deepEqual(at(G.HARD - 5, 6), [0, true, 0, true]);
 });
 
-test('ice chunks are fair, spaced, fall in with the ice, and every game still ends', () => {
+test('snowmen are fair, spaced, fall in with the ice, and every game still ends', () => {
   const r = G.random(12); let slow = 0;
   for (const shape of SHAPES) for (const n of [2, 3, 4]) for (let seed = 0; seed < 120; seed++) {
     const t0 = performance.now(), s = G.newGame(seed, n, shape, true), a = 2 * Math.PI / n, f = s.ice.flip; slow = Math.max(slow, performance.now() - t0);
@@ -216,7 +220,7 @@ test('ice chunks are fair, spaced, fall in with the ice, and every game still en
   }
 });
 
-test('no seat has an advantage with ice chunks', () => {
+test('no seat has an advantage with snowmen', () => {
   const r = G.random(13);
   for (const shape of SHAPES) for (let seed = 0; seed < 100; seed++) {
     const s = G.newGame(seed, 2, shape, true), t = G.copy(s), f = s.ice.flip, other = (x, y) => f ? [x * f[0] + y * f[1], x * f[1] - y * f[0]] : [-x, -y];

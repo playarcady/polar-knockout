@@ -7,8 +7,9 @@ import { iceberg, onIce, holeAt } from './shapes.js';
 export const MOST = 4;          // players in one game
 export const each = n => n === 2 ? 4 : 3;   // penguins per player
 export const R = 10;            // penguin radius; the ice starts 200 across
-export const M = 9;             // radius of an obstacle, a chunk of ice
-export const HARD = 20;         // how fast a penguin must hit one to do damage; the second such hit breaks it
+export const M = 9;             // radius of a snowman
+export const SOFT = 0.12;       // snow soaks up a hit: this is all the bounce there is
+export const HARD = 20;         // how fast a penguin must hit a snowman to dent it; the second such hit makes it crumble
 export const START = 100;       // half the width of the ice at the start
 export const SHRINK = 7;        // how much comes off each side after a round
 export const FRICTION = 75;     // steady slowing on ice, units per second squared
@@ -48,7 +49,7 @@ export function newGame(seed, players = 2, shape = 'square', obstacles = false) 
       if (all.every(clear) && all.slice(1).every(q => apart(all[0], q)) && spots.every(o => o.every(q => apart(all[0], q)))) spots.push(all);
     }
     if (spots.length < n) continue;
-    /* one obstacle for each player, matched the same way, with room for a penguin to get past */
+    /* one snowman for each player, matched the same way, with room for a penguin to get past */
     let men = [];
     for (let tries = 0; obstacles && !men.length && tries < 200; tries++) {
       const all = turns((rnd() * 2 - 1) * START, (rnd() * 2 - 1) * START), far = (a, b, d) => (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) >= d * d;
@@ -119,14 +120,16 @@ export function step(s, dt = STEP, on) {
     moving = true;
     on?.('hit', { i, j, v, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
   }
-  /* obstacles stay put, so a penguin that meets one bounces straight off. The first hard hit cracks it, the second breaks it */
+  /* snowmen stay put and soak up the hit: a penguin that runs straight in all but stops, and one that brushes past is slowed.
+     The first hard hit dents the snowman, the second makes it crumble */
   for (let i = 0; i < P.length; i++) if (P[i].alive) for (let m = 0; m < s.men.length; m++) {
     const p = P[i], o = s.men[m], dx = p.x - o.x, dy = p.y - o.y, q = dx * dx + dy * dy;
     if (!o.alive || q >= (R + M) * (R + M)) continue;
     const d = Math.sqrt(q), nx = d ? dx / d : 1, ny = d ? dy / d : 0, v = p.vx * nx + p.vy * ny;
     p.x = o.x + nx * (R + M); p.y = o.y + ny * (R + M);
     if (v >= 0) continue;
-    p.vx -= (1 + BOUNCE) * v * nx; p.vy -= (1 + BOUNCE) * v * ny; moving = true;
+    const tx = p.vx - v * nx, ty = p.vy - v * ny, t = Math.sqrt(tx * tx + ty * ty), keep = t ? Math.max(0, t + 0.6 * v) / t : 0;   /* v is below 0 here */
+    p.vx = tx * keep - SOFT * v * nx; p.vy = ty * keep - SOFT * v * ny; moving = true;
     if (-v >= HARD) o.hits++;
     on?.('bump', { i, m, v: -v });
   }

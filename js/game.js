@@ -2,7 +2,7 @@
 import * as G from './physics.js';
 import { plan } from './ai.js';
 import { SHAPES, shapeName, onIce } from './shapes.js';
-import { Scene, penguin, drawShape, TEAM, TALL } from './draw.js';
+import { Scene, penguin, drawShape, TEAM } from './draw.js';
 import { sound, play, wake } from './sound.js';
 import { joinRoom } from './net.js';
 import { makeChat } from './chat.js';
@@ -207,9 +207,9 @@ function confetti() {
 }
 function event(kind, e) {
   if (kind === 'hit') { if (e.v > 4) play.hit(e.v); const w = Math.min(0.2, e.v / 500); spin[e.i].wob = Math.max(spin[e.i].wob, w); spin[e.j].wob = Math.max(spin[e.j].wob, w); }
-  else if (kind === 'bump') { if (e.v > 4) play.thud(e.v); spin[e.i].wob = Math.max(spin[e.i].wob, Math.min(0.2, e.v / 500)); scene.knock(e.m, e.v); }
-  else if (kind === 'smash') { play.smash(); scene.smash(e.x, e.y); }
-  else if (kind === 'topple') scene.fallIn({ ...e, chunk: true, cracked: s.men[e.m].hits > 0 }, e.m);
+  else if (kind === 'bump') { if (e.v > 4) play.thud(e.v); spin[e.i].wob = Math.max(spin[e.i].wob, Math.min(0.2, e.v / 500)); scene.knock(e.m, e.v); if (e.v >= G.HARD) scene.snow(s.men[e.m].x, s.men[e.m].y, 5); }
+  else if (kind === 'smash') { play.crumble(); scene.snow(e.x, e.y, 14); }
+  else if (kind === 'topple') scene.fallIn({ ...e, man: true, dented: s.men[e.m].hits > 0 }, e.m);
   else { scene.fallIn({ ...e, team: s.p[e.i].team }, e.i); hud(); }
 }
 
@@ -292,7 +292,7 @@ function keepRoom() {
 function share() {
   if (!net.room) return;
   keepRoom();
-  net.room.presence({ v: 6, k: net.k, shape: prefs.shape, men: prefs.men, name: prefs.nick, chat: chat.out, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out, tally: net.tally }).catch(() => {});
+  net.room.presence({ v: 7, k: net.k, shape: prefs.shape, men: prefs.men, name: prefs.nick, chat: chat.out, slot: net.slot, g: net.g, lock: net.lock, h: net.h, out: net.out, tally: net.tally }).catch(() => {});
 }
 function setGame(g, old = {}) {
   const n = g.slots.length, e = G.each(n), was = net.g;
@@ -337,7 +337,7 @@ function startOnline(shape = prefs.shape, men = prefs.men) {
 function carryOn() { for (const t of missing()) net.out[t] = s.round; hud(); prompt(); share(); check(); }
 function hear(list) {
   if (mode !== 'online' || !net.room) return;
-  const ps = list.map(x => x.presence).filter(p => p?.v === 6 && okSlot(p.slot) && typeof p.k === 'string');
+  const ps = list.map(x => x.presence).filter(p => p?.v === 7 && okSlot(p.slot) && typeof p.k === 'string');
   /* two people who joined at the same moment can pick the same place: one of them moves */
   if (net.lock === 0 && !net.g?.slots.includes(net.slot) && ps.some(p => p.slot === net.slot && p.k < net.k)) {
     const free = [1, 2, 3].find(i => !ps.some(p => p.slot === i));
@@ -456,7 +456,7 @@ for (const box of document.querySelectorAll('.shapes')) box.append(...SHAPES.map
 }));
 /* the obstacles switch under each set of icebergs */
 for (const box of document.querySelectorAll('.shapes')) {
-  const l = document.createElement('label'), i = document.createElement('input'); l.className = 'switch'; i.type = 'checkbox'; i.setAttribute('role', 'switch'); l.append('Ice chunks', i); box.after(l);
+  const l = document.createElement('label'), i = document.createElement('input'); l.className = 'switch'; i.type = 'checkbox'; i.setAttribute('role', 'switch'); l.append('Snowmen', i); box.after(l);
   i.onchange = () => { prefs.men = i.checked; keep(); if (phase === 'lobby' && net.room) { lobby(); share(); } showShapes(); };
 }
 function showShapes() {             /* the pictures match the number of players, as the shapes do */
@@ -504,14 +504,14 @@ function fit() {                    /* resizing wipes the canvas, so draw at onc
   const top = $('#top').offsetHeight + 4, bar = $('#bar').offsetHeight, w = cv.clientWidth, h = cv.clientHeight, box = $('#chat');
   let left = 0, under = 0;
   if (!box.hidden) {                /* the chat window goes beside the ice if there's room, moving it over a little if need be, or else underneath */
-    const half = G.START * scene.scale(w, h, top, bar + 8), spare = w - 2 * half - 42;
+    const half = scene.half * scene.scale(w, h, top, bar + 8), spare = w - 2 * half - 42;
     if (spare >= 250) {
       const wide = Math.min(330, Math.max(260, w / 2 - half - 28), spare);
       left = Math.max(0, half + wide + 28 - w / 2);
       const right = Math.max(14, Math.min(w / 2 - 484, w / 2 - half - wide - 14));   /* under its button, if the ice allows */
       box.style.cssText = `right:max(${right}px,env(safe-area-inset-right));top:${top + 6}px;width:${wide}px;max-height:${Math.min(420, h - top - 24)}px`;
     } else {
-      under = Math.max(180, Math.min(260, h - top - bar - 8 - TALL * (w - 28) / (2 * G.START + 4)));
+      under = Math.max(180, Math.min(260, h - top - bar - 8 - scene.tall * (w - 28) / (2 * scene.half + 4)));
       box.style.cssText = `left:14px;right:14px;margin:auto;max-width:460px;bottom:${bar + 10}px;max-height:${under - 10}px`;
     }
   }
@@ -521,6 +521,7 @@ function fit() {                    /* resizing wipes the canvas, so draw at onc
 }
 { const ro = new ResizeObserver(fit); for (const e of [document.body, $('#top'), $('#bar')]) ro.observe(e); } document.fonts?.ready.then(fit);
 function paint(t) {
+  if (scene.ice !== s.ice) { scene.ice = s.ice; return fit(); }   /* a different iceberg: fit it to the screen first */
   const both = phase === 'show', aiming = phase === 'aim' || phase === 'wait';
   scene.draw({ state: s, t, iceH, spin, active, cheer, grow, showNext: phase !== 'lobby' && phase !== 'over' && phase !== 'break', mine: phase === 'aim' ? seat : null,
     aims: aims.map((a, t) => both || (aiming && t === seat) ? a : null) });

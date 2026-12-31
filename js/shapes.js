@@ -1,4 +1,5 @@
-/* The iceberg shapes. An outline is a list of points that fits a square from -1 to 1, scaled up by the half width of the ice.
+/* The iceberg shapes. An outline is a list of points around the middle, scaled up by the half width of the ice. The square
+   reaches from -1 to 1, and the others reach a little farther, up to BIG, so that they start with about as much ice.
    Every shape is matched between the players, turned or mirrored, so none of them favours anyone.
    Online, both players build it on their own device, so like physics.js this uses only + - * / and Math.sqrt. */
 export const SHAPES = ['square', 'plus', 'ring', 'random'];
@@ -56,21 +57,24 @@ function blob(n, rnd) {
   return { p: v.map(([x, y]) => [x * C - y * S, x * S + y * C]), flip: mirror ? [C * C - S * S, 2 * C * S] : null };
 }
 const fill = p => { const big = p.reduce((m, [x, y]) => Math.max(m, Math.abs(x), Math.abs(y)), 0); return p.map(([x, y]) => [x / big, y / big]); };
-/* how much ice there is, and the least a random iceberg may start with: about 60% of the square */
+/* how much ice an outline has */
 export const area = p => p.reduce((sum, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return sum + x * v - y * u; }, 0) / 2;
-export const ROOMY = 2.3;
+const HOLE = 0.24;                      // the ring's hole, for a ring that reaches 1
+export const BIG = 1.12, MOST_ICE = 3.55, LEAST_ICE = 3.2;   // the square has 3.8: aim for the first, and never go below the second
+/* grow or shrink an outline to the amount of ice we want, as far as the screen allows */
+const sized = (p, hole = 0) => { const s = Math.min(BIG, Math.sqrt((MOST_ICE + 3.14159 * hole * hole) / area(p))); return p.map(([x, y]) => [x * s, y * s]); };
 /* every bit of the edge must be in view of the middle, so that shrunken ice always lies within the ice it came from */
 const inView = p => p.every(([x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return x * v - y * u > -1e-9; });
 
 const MAKE = {
   square: n => n === 3 ? rounded(at(TWELVE.filter((_, i) => i % 2 === 0), () => 1), 0.28) : rounded(SQUARE, 0.45, 24),
   ring: () => CIRCLE,
-  plus: n => arms(n, n === 3 ? 0.46 : 0.44, n === 3 ? 0.26 : 0.24),
+  plus: n => arms(n, n === 3 ? 0.56 : 0.52, n === 3 ? 0.3 : 0.24),
 };
 
 export function iceberg(shape, players, rnd) {
-  if (shape !== 'random') return finish(fill(MAKE[shape](players)), shape === 'ring' ? 0.24 : 0);
-  for (;;) { const { p, flip } = blob(players, rnd), ice = finish(fill(p), 0, flip); if (ice.near > 0.2 && area(ice.p) >= ROOMY && inView(ice.p)) return ice; }
+  if (shape !== 'random') { const p = fill(MAKE[shape](players)), hole = shape === 'ring' ? HOLE : 0; return finish(shape === 'square' && players !== 3 ? p : sized(p, hole), hole); }
+  for (;;) { const { p, flip } = blob(players, rnd), ice = finish(sized(fill(p)), 0, flip); if (ice.near > 0.2 && area(ice.p) >= LEAST_ICE && inView(ice.p)) return ice; }
 }
 function finish(p, hole, flip = null) {
   p = p.filter(([x, y], i, all) => { const q = all[(i + 1) % all.length]; return Math.abs(x - q[0]) + Math.abs(y - q[1]) > 1e-9; });
@@ -80,7 +84,7 @@ function finish(p, hole, flip = null) {
     const [u, v] = p[(i + 1) % p.length], dx = u - x, dy = v - y, t = Math.max(0, Math.min(1, -(x * dx + y * dy) / (dx * dx + dy * dy))), a = x + t * dx, b = y + t * dy;
     near = Math.min(near, a * a + b * b); far = Math.max(far, x * x + y * y);
   });
-  return { p, near, far, hole, flip };
+  return { p, near, far, hole, flip, size: p.reduce((m, [x, y]) => Math.max(m, Math.abs(x), Math.abs(y)), 1) };   /* size: how far it reaches, for the view */
 }
 /* the ring's hole opens up a little as the outside breaks away */
 export const holeAt = (ice, h) => ice.hole ? ice.hole * 100 + (100 - h) * 0.25 : 0;

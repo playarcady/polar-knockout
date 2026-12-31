@@ -3,7 +3,6 @@ import { R, M, SHRINK, START, random } from './physics.js';
 import { iceberg, holeAt, onIce, CIRCLE } from './shapes.js';
 
 const TILT = 0.84, THICK = 11, DROP = 0.42, SWIM = 2.1;   // seconds to fall in, and until a swimmer is out of view
-export const TALL = 2 * START * TILT + THICK + 2.1 * R;   // the ice from top to bottom, with room for a penguin's head
 const DAY = {
   sky: ['#8fcbd9', '#fbe3cd'], sun: '#fff6d8', glow: 'rgba(255,236,190,.75)', far: ['#c9dbe6', '#f3dfd8'], mid: ['#e9f4f8', '#9fc3d6'],
   sea: ['#4aa3ae', '#1d6f86', '#125268'], wave: 'rgba(225,250,250,.34)', ice: ['#ffffff', '#dff1f6'], side: ['#b9e0ea', '#7cbdd2'], foam: 'rgba(235,252,253,.6)', deep: 'rgba(8,60,82,.28)', rim: '#ffffff',
@@ -90,22 +89,26 @@ export function penguin(c, x, y, s, team, o = {}) {
   c.restore();
 }
 
-/* A small iceberg standing on the big one: the same outline and flat sides as the bergs on the horizon.
-   Its foot is round, at (x, y) with radius s pixels, because that is what the penguins bounce off. */
-const BERG = [[-0.98, -0.1], [-0.8, -0.72], [-0.52, -0.84], [-0.24, -1.62], [0.12, -1.76], [0.4, -1.04], [0.68, -0.9], [0.98, -0.1], [0.66, 0.44], [0.08, 0.64], [-0.56, 0.48]];
-const SHADED = [[[0.12, -1.76], [0.4, -1.04], [0.68, -0.9], [0.98, -0.1], [0.66, 0.44], [0.2, 0.62], [0.34, -0.5], [0.06, -1.0]], [[-0.52, -0.84], [-0.32, -0.38], [-0.46, 0.5], [-0.72, 0.28], [-0.62, -0.46]]];
-export function chunk(c, x, y, s, o = {}) {
-  const { lean = 0, night = false, look = 0, cracked = false } = o, [lit, dim, line, crack] = night ? ['#e9f0fc', '#7c97c8', '#5672a8', '#33507f'] : ['#f1fafd', '#96c6d8', '#69a9c1', '#2f7590'];
-  const path = p => { c.beginPath(); p.forEach(([u, v], i) => i ? c.lineTo(u * s, v * s) : c.moveTo(u * s, v * s)); c.closePath(); };
-  c.save(); c.translate(x, y); c.rotate(lean); c.scale(look % 2 ? -1 : 1, 1); c.lineJoin = 'round';
-  path(BERG); c.strokeStyle = line; c.lineWidth = 0.15 * s; c.stroke(); c.fillStyle = lit; c.fill();
-  c.fillStyle = dim; for (const p of SHADED) { path(p); c.fill(); }
-  if (cracked) {
-    c.strokeStyle = crack; c.lineWidth = 0.1 * s; c.lineCap = 'round'; c.beginPath();
-    for (const p of [[[-0.1, -1.66], [0.04, -1.22], [-0.2, -0.86], [0.08, -0.44], [-0.1, 0.02], [0.04, 0.3]], [[-0.2, -0.86], [-0.5, -0.6]], [[0.08, -0.44], [0.46, -0.24], [0.6, 0.06]]]) p.forEach(([u, v], i) => i ? c.lineTo(u * s, v * s) : c.moveTo(u * s, v * s));
-    c.stroke();
-  }
-  c.restore();
+/* A snowman standing with its feet at (x, y); s is its radius in pixels. Drawn like the penguins: flat colours,
+   a thin outline, the same eyes and cheeks. After one hard hit it is dented, squashed and wincing. */
+export function snowman(c, x, y, s, o = {}) {
+  const { lean = 0, night = false, dented = false } = o, [snow, dim, edge] = night ? ['#f4f8ff', '#b0c4e5', '#5d79ad'] : ['#ffffff', '#bfdde9', '#5b94ad'];
+  const el = (ex, ey, rx, ry, f, rot = 0) => { c.fillStyle = f; c.beginPath(); c.ellipse(ex * s, ey * s, rx * s, ry * s, rot, 0, 7); c.fill(); };
+  const ball = (bx, by, rx, ry) => {        /* a snowball, shaded underneath */
+    c.save(); c.beginPath(); c.ellipse(bx * s, by * s, rx * s, ry * s, 0, 0, 7); c.fillStyle = dim; c.fill(); c.save(); c.clip(); el(bx - 0.1, by - 0.16, rx, ry, snow); c.restore(); c.stroke(); c.restore();
+  };
+  c.save(); c.translate(x, y); c.rotate(lean); c.lineCap = c.lineJoin = 'round'; c.lineWidth = Math.max(1, s * 0.08); c.strokeStyle = edge;
+  if (dented) c.scale(1.05, 0.9);
+  ball(0, -0.72, 0.98, 0.76);
+  if (dented) { el(0.72, -0.98, 0.3, 0.24, dim, 0.7); for (const [a, b, r] of [[-1.05, -0.02, 0.2], [1.02, 0.04, 0.24], [0.72, 0.14, 0.15]]) ball(a, b, r, r * 0.8); }
+  el(0, -0.84, 0.085, 0.085, '#2b3040'); el(0, -0.5, 0.085, 0.085, '#2b3040');
+  c.save(); if (dented) { c.translate(-0.1 * s, -1.2 * s); c.rotate(-0.24); c.translate(0, 1.24 * s); }
+  ball(0, -1.78, 0.72, 0.64);
+  if (dented) { c.strokeStyle = '#1b1a22'; for (const d of [-1, 1]) { c.beginPath(); c.moveTo((d * 0.27 + d * 0.1) * s, -1.97 * s); c.lineTo((d * 0.27 - d * 0.08) * s, -1.88 * s); c.lineTo((d * 0.27 + d * 0.1) * s, -1.79 * s); c.stroke(); } }
+  else for (const d of [-1, 1]) { el(d * 0.27, -1.88, 0.095, 0.12, '#1b1a22'); el(d * 0.27 + 0.03, -1.92, 0.035, 0.04, '#fff'); }
+  el(-0.46, -1.66, 0.12, 0.08, 'rgba(240,120,120,.5)'); el(0.46, -1.66, 0.12, 0.08, 'rgba(240,120,120,.5)');
+  c.fillStyle = '#f08a2c'; c.beginPath(); c.moveTo(-0.1 * s, -1.79 * s); c.quadraticCurveTo(0.2 * s, -1.8 * s, 0.42 * s, -1.62 * s); c.quadraticCurveTo(0.12 * s, -1.56 * s, -0.08 * s, -1.6 * s); c.closePath(); c.fill();
+  c.restore(); c.restore();
 }
 
 export class Scene {
@@ -113,8 +116,11 @@ export class Scene {
     this.cv = canvas; this.c = canvas.getContext('2d'); this.night = false; this.bits = []; this.rings = []; this.swim = []; this.rock = []; this.shake = 0;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
+  /* the ice in world units: half its width, and from top to bottom with room for a penguin's head */
+  get half() { return START * (this.ice?.size || 1); }
+  get tall() { return 2 * this.half * TILT + THICK + 2.1 * R; }
   /* how many pixels each world unit gets when the panels take this much of the top and bottom */
-  scale(w, h, top, bottom) { return Math.max(0.6, Math.min((w - 28) / (2 * START + 4), (h - top - bottom) / (TALL + 8))); }
+  scale(w, h, top, bottom) { return Math.max(0.6, Math.min((w - 28) / (2 * this.half + 4), (h - top - bottom) / (this.tall + 8))); }
   /* left: how far to move the ice over */
   resize(top, bottom, left = 0) {
     const w = this.cv.clientWidth, h = this.cv.clientHeight, d = Math.min(2, devicePixelRatio || 1);
@@ -122,7 +128,7 @@ export class Scene {
     const head = 2.1 * R, room = h - top - bottom;
     this.k = this.scale(w, h, top, bottom);
     this.cx = w / 2 - left; this.cy = top + (room + (head - THICK) * this.k) / 2;
-    this.hor = Math.max(top * 0.55, Math.min(h * 0.32, this.cy - START * TILT * this.k - 34));
+    this.hor = Math.max(top * 0.55, Math.min(h * 0.32, this.cy - this.half * TILT * this.k - 34));
     this.paint();
   }
   X(x) { return this.cx + x * this.k; }
@@ -186,20 +192,20 @@ export class Scene {
   fallIn(p, i, o) {
     const hole = !!this.ice && Math.hypot(p.x, p.y) < holeAt(this.ice, this.h), ox = hole ? -p.x : p.x, oy = hole ? -p.y : p.y;   /* into a hole is towards its middle */
     const v = Math.hypot(p.vx, p.vy), l = Math.max(Math.abs(ox), Math.abs(oy)) || 1, ux = v > 8 ? p.vx / v : ox / l, uy = v > 8 ? p.vy / v : oy / l;
-    this.swim.push({ x: p.x, y: p.y, vx: ux * Math.max(20, v), vy: Math.max(-14, uy * Math.max(20, v)), ux, uy, t: 0, team: p.team, chunk: p.chunk, cracked: p.cracked, i, wet: false, hole, lean: o?.lean || 0 });
+    this.swim.push({ x: p.x, y: p.y, vx: ux * Math.max(20, v), vy: Math.max(-14, uy * Math.max(20, v)), ux, uy, t: 0, team: p.team, man: p.man, dented: p.dented, i, wet: false, hole, lean: o?.lean || 0 });
   }
-  /* a chunk of ice breaks into bits that scatter over the ice and melt away */
-  smash(x, y) {
+  /* snow flies when a snowman is hit, and lies on the ice until it melts: a puff for a dent, a heap when it crumbles */
+  snow(x, y, n) {
     if (this.still) return;
-    for (let i = 0; i < 12; i++) { const a = (i + wobble(i + x)) / 12 * 6.3, v = 16 + wobble(i + y) * 30; this.bits.push({ x: x + Math.cos(a) * 4, y: y + Math.sin(a) * 4, z: 3 + wobble(i * 3) * 9, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 20 + wobble(i * 5) * 40, r: 2 + wobble(i * 7) * 2.4, t: 0, life: 1.1 + wobble(i) * 0.5, shard: true, turn: wobble(i * 2) * 6 }); }
+    for (let i = 0; i < n; i++) { const a = (i + wobble(i + x)) / n * 6.3, v = 12 + wobble(i + y) * 30; this.bits.push({ x: x + Math.cos(a) * 4, y: y + Math.sin(a) * 4, z: 3 + wobble(i * 3) * 9, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 20 + wobble(i * 5) * 40, r: 2 + wobble(i * 7) * 2.4, t: 0, life: 1.1 + wobble(i) * 0.5, snow: true, turn: wobble(i * 2) * 6 }); }
   }
-  /* a chunk of ice knocked by a penguin rocks for a moment */
+  /* a snowman knocked by a penguin rocks for a moment */
   knock(m, v) { this.rock[m] = Math.max(this.rock[m] || 0, Math.min(0.22, v / 400)); }
   clear() { this.bits = []; this.rings = []; this.swim = []; this.rock = []; }
 
   tick(dt, onSplash) {
     this.rock = this.rock.map(r => Math.max(0, (r || 0) - dt * 0.35));
-    for (const b of this.bits) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.water) { b.vz -= 210 * dt; b.z += b.vz * dt; if (b.z < -THICK) b.t = 9; } else if (b.shard) { b.vz -= 210 * dt; b.z += b.vz * dt; if (b.z < 0) { b.z = 0; b.vz *= -0.3; } b.vx *= 1 - 2.6 * dt; b.vy *= 1 - 2.6 * dt; } else { b.vx *= 1 - 1.6 * dt; b.vy *= 1 - 1.6 * dt; } }
+    for (const b of this.bits) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.water) { b.vz -= 210 * dt; b.z += b.vz * dt; if (b.z < -THICK) b.t = 9; } else if (b.snow) { b.vz -= 210 * dt; b.z += b.vz * dt; if (b.z < 0) { b.z = 0; b.vz *= -0.3; } b.vx *= 1 - 2.6 * dt; b.vy *= 1 - 2.6 * dt; } else { b.vx *= 1 - 1.6 * dt; b.vy *= 1 - 1.6 * dt; } }
     this.bits = this.bits.filter(b => b.t < b.life);
     for (const r of this.rings) r.t += dt; this.rings = this.rings.filter(r => r.t < 1.3);
     for (const s of this.swim) {
@@ -216,8 +222,8 @@ export class Scene {
   swimmer(s, t) {
     const x = this.X(s.x), k = this.k, base = this.Y(s.y) + THICK * k * 0.8;
     this.c.globalAlpha = Math.min(1, Math.max(0, (SWIM - s.t) * 4));
-    if (s.chunk) {                            /* a chunk of ice just slips under */
-      const q = Math.min(1, s.t / DROP); if (!s.wet) chunk(this.c, x, this.Y(s.y) + THICK * k * 0.9 * q * q, M * k, { look: s.i, cracked: s.cracked, lean: q * 0.35 * (Math.sign(s.ux) || 1), night: this.night });
+    if (s.man) {                            /* a snowman just slips under */
+      const q = Math.min(1, s.t / DROP); if (!s.wet) snowman(this.c, x, this.Y(s.y) + M * k * 0.62 + THICK * k * 0.9 * q * q, M * k, { dented: s.dented, lean: q * 0.35 * (Math.sign(s.ux) || 1), night: this.night });
     } else if (!s.wet) {                    /* tips over the edge, then drops faster and faster; no hop */
       const q = s.t / DROP, side = Math.abs(s.ux) > 0.25 ? Math.sign(s.ux) : 0;
       penguin(this.c, x, this.Y(s.y) + R * k * 0.3 + THICK * k * 0.9 * q * q, R * k * 0.92, s.team, { lean: s.lean + side * q * 0.95, look: s.ux, lookY: s.uy, flap: 0.35, squash: side ? 0 : q * 0.2 });
@@ -244,18 +250,19 @@ export class Scene {
     }
     const shift = this.shake > 0 && !this.still ? Math.sin(v.t * 70) * this.shake * 3 : 0; c.translate(shift, 0);
     /* where the ice is, seen from something in the water: nearer to us, farther away, or both (in a gap) */
-    const beside = (o, d) => { for (let y = o.y + d; Math.abs(y) < START; y += d) if (onIce(o.x, y, h, s.ice)) return true; return false; };
+    const beside = (o, d) => { for (let y = o.y + d; Math.abs(y) < START * s.ice.size; y += d) if (onIce(o.x, y, h, s.ice)) return true; return false; };
     const place = o => beside(o, 5) ? beside(o, -5) ? 'gap' : 'behind' : 'front';
     const behind = o => place(o) === 'behind', swim = this.swim.map(q => [q, place(q)]);
     const ring = r => { c.strokeStyle = P.wave; c.lineWidth = 2.5 * (1.3 - r.t); c.beginPath(); c.ellipse(this.X(r.x), this.Y(r.y) + THICK * k * 0.8, (8 + r.t * 30) * k, (8 + r.t * 30) * k * 0.4, 0, 0, 7); c.stroke(); };
     const bit = b => {
-      if (b.shard && !onIce(b.x, b.y, h, s.ice)) return;
-      const x = this.X(b.x), y = this.Y(b.y) - b.z * k + (b.shard ? 0 : b.water ? THICK * k * 0.6 : THICK * k * Math.min(0.75, b.t * 2.5)), r = b.r * k; c.globalAlpha = Math.min(1, (b.life - b.t) * 2);
-      if (b.water) { c.fillStyle = '#e4fafc'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
-      else { c.save(); c.translate(x, y); c.rotate(b.turn); c.fillStyle = P.side[b.shard ? 1 : 0]; c.beginPath(); c.moveTo(-r, r * 0.5); c.lineTo(-r * 0.5, -r * 0.7); c.lineTo(r * 0.7, -r * 0.6); c.lineTo(r, r * 0.4); c.lineTo(0, r * 0.8); c.fill(); c.fillStyle = P.ice[0]; c.beginPath(); c.moveTo(-r * 0.8, r * 0.1); c.lineTo(-r * 0.4, -r * 0.7); c.lineTo(r * 0.7, -r * 0.6); c.lineTo(r * 0.4, r * 0.1); c.fill(); c.restore(); }
+      if (b.snow && !onIce(b.x, b.y, h, s.ice)) return;
+      const x = this.X(b.x), y = this.Y(b.y) - b.z * k + (b.snow ? 0 : b.water ? THICK * k * 0.6 : THICK * k * Math.min(0.75, b.t * 2.5)), r = b.r * k; c.globalAlpha = Math.min(1, (b.life - b.t) * 2);
+      if (b.snow) { c.fillStyle = '#ffffff'; c.strokeStyle = this.night ? '#5d79ad' : '#5b94ad'; c.lineWidth = Math.max(1, k * 0.6); c.beginPath(); c.ellipse(x, y, r, r * 0.85, 0, 0, 7); c.fill(); c.stroke(); }
+      else if (b.water) { c.fillStyle = '#e4fafc'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+      else { c.save(); c.translate(x, y); c.rotate(b.turn); c.fillStyle = P.side[0]; c.beginPath(); c.moveTo(-r, r * 0.5); c.lineTo(-r * 0.5, -r * 0.7); c.lineTo(r * 0.7, -r * 0.6); c.lineTo(r, r * 0.4); c.lineTo(0, r * 0.8); c.fill(); c.fillStyle = P.ice[0]; c.beginPath(); c.moveTo(-r * 0.8, r * 0.1); c.lineTo(-r * 0.4, -r * 0.7); c.lineTo(r * 0.7, -r * 0.6); c.lineTo(r * 0.4, r * 0.1); c.fill(); c.restore(); }
       c.globalAlpha = 1;
     };
-    const far = this.bits.map(b => !b.shard && behind(b));
+    const far = this.bits.map(b => !b.snow && behind(b));
     this.rings.forEach(ring); for (const [q, w] of swim) if (w === 'behind') this.swimmer(q, v.t); this.bits.filter((_, i) => far[i]).forEach(bit);
 
     /* the block of ice */
@@ -289,7 +296,7 @@ export class Scene {
     }
     const aimOf = i => { const a = v.aims[s.p[i].team]; return a ? a[i % s.each] : null; };
     const men = s.men.map((o, m) => ({ o, m })).filter(q => q.o.alive).sort((a, b) => a.o.y - b.o.y);
-    const stand = below => { while (men.length && men[0].o.y <= below) { const { o, m } = men.shift(); chunk(c, this.X(o.x), this.Y(o.y), M * k, { look: m, cracked: o.hits > 0, lean: this.still ? 0 : (this.rock[m] || 0) * 0.5 * Math.sin(v.t * 24), night: this.night }); } };
+    const stand = below => { while (men.length && men[0].o.y <= below) { const { o, m } = men.shift(); snowman(c, this.X(o.x), this.Y(o.y) + M * k * 0.62, M * k, { dented: o.hits > 0, lean: this.still ? 0 : (this.rock[m] || 0) * 0.5 * Math.sin(v.t * 24), night: this.night }); } };
     for (const { p, i } of up) {
       stand(p.y);
       const a = aimOf(i), m = v.spin[i] || {}, moving = Math.hypot(p.vx, p.vy);
@@ -319,7 +326,7 @@ export class Scene {
 const looks = {};
 export function drawShape(cv, shape, players) {
   cv.width = 220; cv.height = 180; const c = cv.getContext('2d'), ice = looks[shape + players] ||= iceberg(shape, players, random(players + 4));
-  const X = x => 110 + x * 0.84, Y = y => 82 + y * 0.84 * TILT;
+  const z = 0.84 / ice.size, X = x => 110 + x * z, Y = y => 82 + y * z * TILT;
   trace(c, ice, 100, X, Y, 0, 13); c.fillStyle = '#86b9cf'; c.fill();
   trace(c, ice, 100, X, Y); c.fillStyle = '#f4fbfe'; c.fill();
   if (shape === 'random') { c.fillStyle = '#1d6f86'; c.font = '86px "Lilita One",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', 110, 86); }
