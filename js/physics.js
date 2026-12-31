@@ -9,7 +9,8 @@ export const each = n => n === 2 ? 4 : 3;   // penguins per player
 export const R = 10;            // penguin radius; the ice starts 200 across
 export const M = 9;             // radius of a snowman
 export const SOFT = 0.12;       // snow soaks up a hit: this is all the bounce there is
-export const SLICK = 0.2;       // how much grip there is on a slippery patch, compared with the rest of the ice
+export const SLICK = 40;        // a slippery patch speeds a sliding penguin up by this much, units per second squared...
+export const TOP = 135;         // ...up to this speed, just over the fastest launch
 export const HARD = 20;         // how fast a penguin must hit a snowman to dent it; the second such hit makes it crumble
 export const START = 100;       // half the width of the ice at the start
 export const SHRINK = 7;        // how much comes off each side after a round
@@ -111,7 +112,7 @@ export function step(s, dt = STEP, on) {
     if (!p.alive) continue;
     const v = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
     if (v === 0) continue;
-    const w = Math.max(0, v - FRICTION * (slippery(s, p.x, p.y) ? SLICK : 1) * dt), mid = (v + w) / 2 * dt / v;
+    const w = slippery(s, p.x, p.y) ? Math.max(v, Math.min(TOP, v + SLICK * dt)) : Math.max(0, v - FRICTION * dt), mid = (v + w) / 2 * dt / v;
     p.x += p.vx * mid; p.y += p.vy * mid;
     p.vx *= w / v; p.vy *= w / v;
     if (w > 0) moving = true;

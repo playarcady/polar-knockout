@@ -90,33 +90,36 @@ export function penguin(c, x, y, s, team, o = {}) {
 }
 
 /* A snowball in pixels: no outline, just shade underneath, soft blue at the sides and light on top, so it shows on white ice. */
-function snowball(c, x, y, rx, ry, [light, side, shade, hollow], bite) {
+function snowball(c, x, y, rx, ry, [light, side, shade]) {
   const oval = (f, dx, dy, k) => { c.fillStyle = f; c.beginPath(); c.ellipse(x + rx * dx, y + ry * dy, rx * k, ry * k, 0, 0, 7); c.fill(); };
   c.save(); c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.clip();
-  /* a chunk knocked out of it, as a few circles of [across, up, size] so the break is rough, with the snow inside showing round it */
-  const scoop = more => { for (const [u, v, q] of bite) { c.beginPath(); c.rect(x - 3 * rx, y - 3 * ry, 6 * rx, 6 * ry); c.ellipse(x + rx * u, y + ry * v, rx * (q + more), rx * (q + more), 0, 0, 7); c.clip('evenodd'); } };
-  if (bite) { scoop(0); oval(hollow, 0, 0, 1.05); scoop(0.13); }
   oval(shade, 0, 0, 1.05); oval(side, -0.05, -0.12, 0.98); oval(light, -0.1, -0.1, 0.8); c.restore();
 }
-/* where the chunks go missing after a hard hit: the head and the body, on the side d */
-const BITES = d => [[[d * 0.3, -1.12, 0.44], [d * 0.8, -0.8, 0.54], [d * 1.12, -0.26, 0.4]], [[d * 0.96, -0.5, 0.32], [d * 1.08, 0.02, 0.34]]];
-const SNOW = night => night ? ['#f7faff', '#d3dff3', '#93abd4', '#86a0cf'] : ['#ffffff', '#c0dde9', '#8dbccf', '#7fb2c7'];
+/* the cracks left by a hard hit, on the head and then the body, in snowman radii; d is the side they are on */
+const CRACKS = [[[0.36, -2.32], [0.2, -2.18], [0.34, -2.06], [0.24, -1.97]], [[0.88, -0.92], [0.6, -0.84], [0.5, -0.6], [0.24, -0.52], [0.14, -0.3]], [[0.5, -0.6], [0.62, -0.38], [0.54, -0.22]]];
+function cracks(c, s, d, night, some) {
+  c.strokeStyle = night ? '#5c79b3' : '#4c8ba7'; c.lineWidth = Math.max(1.2, 0.095 * s); c.lineCap = c.lineJoin = 'round'; c.beginPath();
+  for (const p of some) p.forEach(([x, y], i) => i ? c.lineTo(x * d * s, y * s) : c.moveTo(x * d * s, y * s)); c.stroke();
+}
+const SNOW = night => night ? ['#f7faff', '#d3dff3', '#93abd4'] : ['#ffffff', '#c0dde9', '#8dbccf'];
 
 /* A snowman standing with its feet at (x, y); s is its radius in pixels. Drawn like the penguins: flat colours,
    the same eyes and cheeks, but no outline, so it stays in the background. `hit` is how far it is pushed in just now, from 0 to 1, and `from` is the
    side it was hit on. After one hard hit it stays slumped, with a drooping nose and
-   chunks missing on `side`. */
+   cracks on `side`. */
 export function snowman(c, x, y, s, o = {}) {
-  const { lean = 0, night = false, dented = false, hit = 0, from = 1, side = 1 } = o, bites = dented ? BITES(side) : [], C = SNOW(night), low = dented ? 0.2 : 0;
+  const { lean = 0, night = false, dented = false, hit = 0, from = 1, side = 1 } = o, C = SNOW(night), low = dented ? 0.16 : 0;
   const el = (ex, ey, rx, ry, f) => { c.fillStyle = f; c.beginPath(); c.ellipse(ex * s, ey * s, rx * s, ry * s, 0, 0, 7); c.fill(); };
-  const ball = (bx, by, rx, ry, bite) => snowball(c, bx * s, by * s, rx * s, ry * s, C, bite);
+  const ball = (bx, by, rx, ry) => snowball(c, bx * s, by * s, rx * s, ry * s, C);
   c.save(); c.translate(x, y); c.rotate(lean - from * hit * 0.13); c.lineCap = 'round'; c.lineWidth = Math.max(1, s * 0.08);
   c.scale(1 + hit * 0.09, 1 - hit * 0.13);  /* soft snow gives, then eases back */
-  ball(0, -0.72 + low / 2, 0.98 + low / 3, 0.76 - low / 2, bites[1]);
+  ball(0, -0.72 + low / 2, 0.98 + low / 3, 0.76 - low / 2);
+  if (dented) cracks(c, s, side, night, CRACKS.slice(1));
   el(0, -0.86 + low, 0.085, 0.085, '#2b3040'); el(0, -0.5 + low / 2, 0.085, 0.085, '#2b3040');
   c.translate(0, low * 1.5 * s); if (dented) { c.translate(0, -1.2 * s); c.rotate(-0.1); c.translate(0, 1.2 * s); }
-  ball(0, -1.78, 0.72, 0.64, bites[0]);
-  if (hit > 0.15) { c.strokeStyle = '#1b1a22'; for (const d of [-1, 1]) { c.beginPath(); c.arc(d * 0.28 * s, -1.9 * s, 0.1 * s, 0.2, 2.9); c.stroke(); } }
+  ball(0, -1.78, 0.72, 0.64);
+  if (dented) cracks(c, s, side, night, CRACKS.slice(0, 1));
+  if (hit > 0.15) { c.strokeStyle = '#1b1a22'; c.lineWidth = Math.max(1, s * 0.08); for (const d of [-1, 1]) { c.beginPath(); c.arc(d * 0.28 * s, -1.9 * s, 0.1 * s, 0.2, 2.9); c.stroke(); } }
   else for (const d of [-1, 1]) { el(d * 0.27, -1.88, 0.095, 0.12, '#1b1a22'); el(d * 0.27 + 0.03, -1.92, 0.035, 0.04, '#fff'); }
   el(-0.46, -1.66, 0.12, 0.08, 'rgba(240,120,120,.5)'); el(0.46, -1.66, 0.12, 0.08, 'rgba(240,120,120,.5)');
   c.save(); c.translate(-0.06 * s, -1.69 * s); if (dented) c.rotate(0.32);
@@ -129,15 +132,16 @@ export function snowman(c, x, y, s, o = {}) {
 export function melting(c, x, y, s, m, o = {}) {
   const C = SNOW(o.night), ease = (a, b) => { const t = Math.max(0, Math.min(1, (m - a) / (b - a))); return t * t * (3 - 2 * t); };
   const slump = ease(0, 0.6), sink = ease(0.02, 0.5), soak = ease(0.45, 1), w = (1.03 + 0.13 * slump) * (1 - 0.5 * soak), h = (0.68 - 0.2 * slump) * (1 - 0.72 * soak);
-  const mix = (a, b, t) => a + (b - a) * t, bites = BITES(o.side || 1).map(b => b.map(([u, v, q]) => [u, v, q * (1 - ease(0, 0.45))])), ball = (bx, by, rx, ry, bite) => snowball(c, bx * s, by * s, rx * s, ry * s, C, bite);
+  const mix = (a, b, t) => a + (b - a) * t, ball = (bx, by, rx, ry) => snowball(c, bx * s, by * s, rx * s, ry * s, C);
   const el = (ex, ey, rx, ry, f) => { c.fillStyle = f; c.beginPath(); c.ellipse(ex * s, ey * s, rx * s, ry * s, 0, 0, 7); c.fill(); };
   const hw = mix(0.72, 0.62, sink), hh = mix(0.64, 0.34, sink), hy = mix(-1.54, 0.06 - h, sink), face = 1 - ease(0, 0.3);
   c.save(); c.translate(x, y);
-  ball(0, 0.06 - h, w, h, bites[1]);
+  ball(0, 0.06 - h, w, h);
   /* once the head is down inside the body, one smooth mound is left */
-  if (sink < 1) { c.save(); c.beginPath(); c.rect(-3 * s, -4 * s, 6 * s, (4 + mix(-1, 0.06 - h, sink)) * s); c.clip(); c.globalAlpha *= 1 - ease(0.28, 0.42); ball(0, hy, hw, hh, bites[0]); c.restore(); }
+  if (sink < 1) { c.save(); c.beginPath(); c.rect(-3 * s, -4 * s, 6 * s, (4 + mix(-1, 0.06 - h, sink)) * s); c.clip(); c.globalAlpha *= 1 - ease(0.28, 0.42); ball(0, hy, hw, hh); c.restore(); }
   if (face > 0) {                           /* the face goes soft as it sinks */
     c.globalAlpha *= face; const k = hh / 0.64;
+    c.save(); c.scale(1, 1 - 0.4 * slump); cracks(c, s, o.side || 1, o.night, CRACKS.slice(1)); c.restore();
     for (const d of [-1, 1]) { el(d * 0.27, hy - 0.1 * k, 0.095, 0.12 * k, '#1b1a22'); el(d * 0.46, hy + 0.12 * k, 0.12, 0.08 * k, 'rgba(240,120,120,.5)'); }
     el(0, -h - 0.02, 0.085, 0.085 * h / 0.68, '#2b3040');
     c.translate(-0.06 * s, (hy + 0.09 * k + 0.25 * sink) * s); c.rotate(0.32 + 0.6 * sink); c.fillStyle = '#f08a2c';

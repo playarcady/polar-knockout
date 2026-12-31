@@ -206,8 +206,8 @@ test('snowmen are fair, spaced, fall in with the ice, and every game still ends'
       for (let j = 0; j < i; j++) assert.ok(Math.hypot(m.x - s.men[j].x, m.y - s.men[j].y) >= 2 * G.R + 2 * G.M + 3.999);
     });
     while (G.result(s) === null) {
-      let e = Infinity; G.launch(s, Array.from({ length: n }, () => rndAims(r)));
-      for (let moving = true; moving;) { moving = G.step(s); const now = s.p.reduce((v, p) => v + p.vx * p.vx + p.vy * p.vy, 0); assert.ok(now <= e + 1e-6); e = now; }
+      let e = Infinity, ticks = 0; G.launch(s, Array.from({ length: n }, () => rndAims(r)));
+      for (let moving = true; moving;) { moving = G.step(s); const now = s.p.reduce((v, p) => v + p.vx * p.vx + p.vy * p.vy, 0); if (!s.slick.length) assert.ok(now <= e + 1e-6); e = now; assert.ok(++ticks < 240 * 20, 'everyone stops'); }
       if (G.result(s) === null) G.shrink(s); else s.round++;
       assert.ok(s.round < 16);
     }
@@ -227,15 +227,17 @@ test('obstacles are snowmen, slippery patches or both, about equally often', () 
   const plain = G.newGame(5, 2, 'square'); assert.equal(plain.men.length + plain.slick.length, 0);
 });
 
-test('slippery patches are matched, clear of the edge, and carry a penguin farther', () => {
+test('slippery patches are matched, clear of the edge, and speed a penguin up', () => {
   for (const shape of SHAPES) for (const n of [2, 3, 4]) for (let seed = 0; seed < 60; seed++) {
     const s = G.newGame(seed, n, shape, 'slick'), t = 2 * Math.PI / n, f = s.ice.flip;
     for (const q of s.slick) for (const [x, y] of q.p) assert.ok(onIce(x, y, 95, s.ice) && Math.hypot(x - q.x, y - q.y) <= q.r + 1e-9);
     s.slick.forEach((q, i) => q.p.forEach(([x, y], j) => { const [u, v] = f ? [x * f[0] + y * f[1], x * f[1] - y * f[0]] : [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)], w = s.slick[(i + 1) % n].p[j]; near(w[0], u, 1e-9); near(w[1], v, 1e-9); }));
   }
-  const go = slick => { const s = { ...lone(body(-60, 0, 0), body(0, 80, 1)), slick }; G.launch(s, aims([600, 0])); while (G.step(s)); return s.p[0].x; };
   const box = [{ x: -20, y: 0, r: 30, p: [[-35, -15], [-5, -15], [-5, 15], [-35, 15]] }];
-  near(go([]), 0, 0.5); assert.ok(go(box) > 20 && go(box) < 26, 'farther by most of the patch: ' + go(box));
+  const go = (slick, aim) => { const s = { ...lone(body(-60, 0, 0), body(0, 80, 1)), slick }; let into = 0, out = 0; G.launch(s, aims([aim, 0])); while (G.step(s)) { if (s.p[0].x < -35) into = s.p[0].vx; if (s.p[0].x < -5) out = s.p[0].vx; } return [s.p[0].x, into, out]; };
+  near(go([], 600)[0], 0, 0.5);
+  const [end, into, out] = go(box, 600); assert.ok(out > into + 10, `in at ${into}, out at ${out}`); assert.ok(end > 35, 'and farther: ' + end);
+  assert.ok(go(box, 1150)[2] <= G.TOP);
 });
 
 test('no seat has an advantage with snowmen and slippery patches', () => {
