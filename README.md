@@ -4,7 +4,7 @@ Slide your penguins across the ice and bump everyone else's into the sea. The la
 
 - **Computer**, **pass and play** (2 to 4 players), or **online** with a room code (2 to 4 players)
 - Four icebergs to pick from: square, plus, ring (with a hole in the middle), or a random one that's new every game
-- Turn on snowmen, which soak up a hit. Two hard hits and they crumble
+- Turn on obstacles for snowmen that soak up a hit. Two hard hits and they melt away
 - Everyone aims in secret, then all the penguins launch at once
 - Starting spots are random but the same for every player, just turned around the middle or mirrored, so no seat is better
 - The ice shrinks a little after every round

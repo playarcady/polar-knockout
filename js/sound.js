@@ -27,7 +27,7 @@ export const play = {
   launch: () => hiss(900, 2600, 0.7, 0.09),
   hit: v => { const k = Math.min(1, v / 110); tone(210 + 90 * k, 120, 0.09, 0.1 + 0.2 * k, 'triangle'); hiss(1800, 900, 0.05, 0.1 * k); },
   thud: v => { const k = Math.min(1, v / 110); tone(120, 55, 0.16, 0.12 + 0.18 * k, 'sine'); hiss(520, 220, 0.18, 0.08 + 0.2 * k, 0.6); },   /* into soft snow */
-  crumble: () => [0, 0.08, 0.17].forEach((w, i) => hiss(900 - i * 180, 260, 0.24, 0.22 - i * 0.05, 0.6, w)),
+  crumble: () => hiss(700, 240, 0.4, 0.09, 0.6),
   splash: () => { hiss(1400, 350, 0.5, 0.28); tone(420, 160, 0.2, 0.08); tone(700, 1100, 0.09, 0.04, 'sine', 0.22); },
   crack: () => { [0, 0.07, 0.19].forEach((w, i) => hiss(2600 - i * 500, 700, 0.08, 0.2, 2, w)); tone(90, 50, 0.45, 0.16, 'triangle', 0.05); },
   win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.28, 0.1, 'triangle', i * 0.12)),

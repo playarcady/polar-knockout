@@ -207,8 +207,8 @@ function confetti() {
 }
 function event(kind, e) {
   if (kind === 'hit') { if (e.v > 4) play.hit(e.v); const w = Math.min(0.2, e.v / 500); spin[e.i].wob = Math.max(spin[e.i].wob, w); spin[e.j].wob = Math.max(spin[e.j].wob, w); }
-  else if (kind === 'bump') { if (e.v > 4) play.thud(e.v); spin[e.i].wob = Math.max(spin[e.i].wob, Math.min(0.2, e.v / 500)); scene.knock(e.m, e.v); if (e.v >= G.HARD) scene.snow(s.men[e.m].x, s.men[e.m].y, 5); }
-  else if (kind === 'smash') { play.crumble(); scene.snow(e.x, e.y, 14); }
+  else if (kind === 'bump') { if (e.v > 4) play.thud(e.v); spin[e.i].wob = Math.max(spin[e.i].wob, Math.min(0.2, e.v / 500)); scene.knock(e.m, e.v, s.p[e.i].x < s.men[e.m].x ? -1 : 1); }
+  else if (kind === 'smash') { play.crumble(); scene.melt(e.x, e.y); }
   else if (kind === 'topple') scene.fallIn({ ...e, man: true, dented: s.men[e.m].hits > 0 }, e.m);
   else { scene.fallIn({ ...e, team: s.p[e.i].team }, e.i); hud(); }
 }
@@ -456,7 +456,7 @@ for (const box of document.querySelectorAll('.shapes')) box.append(...SHAPES.map
 }));
 /* the obstacles switch under each set of icebergs */
 for (const box of document.querySelectorAll('.shapes')) {
-  const l = document.createElement('label'), i = document.createElement('input'); l.className = 'switch'; i.type = 'checkbox'; i.setAttribute('role', 'switch'); l.append('Snowmen', i); box.after(l);
+  const l = document.createElement('label'), i = document.createElement('input'); l.className = 'switch'; i.type = 'checkbox'; i.setAttribute('role', 'switch'); l.append('Obstacles', i); box.after(l);
   i.onchange = () => { prefs.men = i.checked; keep(); if (phase === 'lobby' && net.room) { lobby(); share(); } showShapes(); };
 }
 function showShapes() {             /* the pictures match the number of players, as the shapes do */
