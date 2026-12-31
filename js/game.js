@@ -102,14 +102,14 @@ function hud() {
   });
   const lobby = phase === 'lobby', here = present().length;
   round.textContent = lobby ? 'Getting ready' : '';
-  $('#invite').hidden = !lobby;
+  $('#invite').hidden = !lobby; $('#invite').textContent = leader() ? 'Room options' : 'Room code';
   $('#skip').hidden = !(mode === 'online' && s.players > 2 && phase !== 'over' && !lobby && missing().length && leader());
   $('#go').hidden = lobby && !leader();
   $('#go').disabled = lobby ? here < 2 : phase !== 'aim';
   $('#go').textContent = lobby ? 'Start game' : mode === 'local' && G.standing(s).some(t => t > seat) ? 'Done aiming' : 'Launch';
-  const pick = mode === 'online' && (phase === 'over' || (lobby && leader()));
+  const pick = mode === 'online' && (phase === 'over' || leader());
   $('#start').hidden = $('#room .shapes').hidden = $('#room .switch').hidden = !pick; $('#start').disabled = here < 2; showShapes();
-  $('#who').textContent = here < 2 ? 'Waiting for friends to join.' : `${list(names())} are here.`;
+  $('#who').textContent = here < 2 ? 'Waiting for friends to join.' : `${list([...names()].sort((a, b) => (b === 'You') - (a === 'You')))} are here.`;
 }
 const friend = first => { const n = names()[1 - seat]; return n === 'Friend' ? (first ? 'Your friend' : 'your friend') : n; };
 function prompt() {
@@ -387,7 +387,7 @@ async function enter(code, host, saved) {
   if (host && !saved) showRoom();
   share(); room.onPeers(hear);
 }
-const showRoom = () => { $('#roomCode').textContent = net.code; $('#copy').textContent = 'Copy invite link'; if (!$('#room').open) openCard('#room'); };
+const showRoom = () => { $('#roomCode').textContent = net.code; $('#roomCode').classList.remove('url'); $('#copy').textContent = 'Copy invite link'; if (!$('#room').open) openCard('#room'); };
 async function leave(turn = ++net.joining) {
   chat.reset(); const r = net.room; net.room = null; net.g = null; net.peers = new Map(); try { sessionStorage.removeItem('pk-room'); } catch {}
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -425,10 +425,11 @@ function openSetup(err = '') { pickKind(err ? 'online' : null); $('#err').textCo
 const offline = (m, players = 2) => { leave(); begin(G.newGame(newSeed(players), players, prefs.shape, prefs.men), m); };
 $('#go').onclick = () => phase === 'lobby' ? startOnline() : lockIn();
 $('#start').onclick = () => startOnline(); $('#skip').onclick = carryOn;
-/* online, between games: pick another iceberg without leaving the room */
+/* online: the host can pick another iceberg at any time, and anyone can between games, without leaving the room */
 $('#new').onclick = $('#other').onclick = () => {
-  if (!net.room || (phase !== 'lobby' && (phase !== 'over' || present().length < 2))) return openSetup();
-  if (phase === 'over') { $('#end').close(); prefs.shape = net.g.shape; prefs.men = net.g.men; hud(); }
+  if (!net.room || (phase === 'over' && present().length < 2)) return openSetup();
+  if (phase === 'over') $('#end').close();
+  if (net.g) { prefs.shape = net.g.shape; prefs.men = net.g.men; hud(); }
   showRoom();
 };
 $('#invite').onclick = showRoom; $('#leaveRoom').onclick = () => { offline('cpu'); openSetup(); };
@@ -486,7 +487,7 @@ $('#nick').onchange = () => { prefs.nick = $('#nick').value = tidyName($('#nick'
 $('#nick').onkeydown = e => { if (e.key === 'Enter' && $('#code').value) { e.preventDefault(); $('#nick').onchange(); $('#joinF').requestSubmit(); } };
 $('#host').onclick = () => { $('#setup').close(); enter(makeCode(), true); };
 $('#joinF').onsubmit = e => { e.preventDefault(); const c = tidyCode($('#code').value); if (!c) { $('#err').textContent = 'Room codes have 6 letters and numbers.'; return; } $('#setup').close(); enter(c, false); };
-$('#copy').onclick = async () => { const u = location.origin + location.pathname + '#' + net.code; try { await navigator.clipboard.writeText(u); $('#copy').textContent = 'Copied'; } catch { $('#roomCode').textContent = u; } };
+$('#copy').onclick = async () => { const u = location.origin + location.pathname + '#' + net.code; try { await navigator.clipboard.writeText(u); $('#copy').textContent = 'Copied'; } catch { $('#roomCode').textContent = u; $('#roomCode').classList.add('url'); } };
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
 const isNight = () => prefs.theme ? prefs.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
 function look() {
