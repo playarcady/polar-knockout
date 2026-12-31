@@ -114,7 +114,7 @@ function hud() {
 const friend = first => { const n = names()[1 - seat]; return n === 'Friend' ? (first ? 'Your friend' : 'your friend') : n; };
 function prompt() {
   const away = mode === 'online' && phase !== 'lobby' && phase !== 'over' ? missing() : [];
-  const lost = () => say(`${list(away.map(t => names()[t]))} dropped out. The game waits for them.`.replace(/^Friend /, 'Your friend '));
+  const lost = () => say(`${list(away.map(t => names()[t]))} ${away.length > 1 ? 'are' : 'is'} offline. Waiting for them to come back.`.replace(/^Friend /, 'Your friend '));
   if (phase === 'lobby') {
     const n = present().length;
     say(leader() ? n < 2 ? 'Waiting for friends to join.' : `${n} players are here. Start when everyone’s in.` : `${n} players are here. Waiting for the host to start.`);
