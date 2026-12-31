@@ -7,6 +7,8 @@ import { iceberg, onIce, holeAt } from './shapes.js';
 export const MOST = 4;          // players in one game
 export const each = n => n === 2 ? 4 : 3;   // penguins per player
 export const R = 10;            // penguin radius; the ice starts 200 across
+export const M = 9;             // radius of an obstacle, a chunk of ice
+export const HARD = 20;         // how fast a penguin must hit one to do damage; the second such hit breaks it
 export const START = 100;       // half the width of the ice at the start
 export const SHRINK = 7;        // how much comes off each side after a round
 export const FRICTION = 75;     // steady slowing on ice, units per second squared
@@ -30,7 +32,7 @@ export function random(seed) {
    Every distance to the edge and to an opponent is therefore the same for all. The ice itself
    matches when turned the same way (see shapes.js). */
 const TURN = { 2: [-1, 0], 3: [-0.5, 0.8660254037844386], 4: [0, 1] };   // cosine and sine of one player's turn
-export function newGame(seed, players = 2, shape = 'square') {
+export function newGame(seed, players = 2, shape = 'square', obstacles = false) {
   const rnd = random(seed), gap = 2 * R + 6, n = each(players), mould = random(seed ^ 0x5bd1e995), safe = START - 24, [c, d] = TURN[players];
   const turns = (x, y) => {
     if (ice.flip) return [[x, y], [x * ice.flip[0] + y * ice.flip[1], x * ice.flip[1] - y * ice.flip[0]]];   /* mirrored ice, for two players: mirrored spots */
@@ -46,13 +48,20 @@ export function newGame(seed, players = 2, shape = 'square') {
       if (all.every(clear) && all.slice(1).every(q => apart(all[0], q)) && spots.every(o => o.every(q => apart(all[0], q)))) spots.push(all);
     }
     if (spots.length < n) continue;
+    /* one obstacle for each player, matched the same way, with room for a penguin to get past */
+    let men = [];
+    for (let tries = 0; obstacles && !men.length && tries < 200; tries++) {
+      const all = turns((rnd() * 2 - 1) * START, (rnd() * 2 - 1) * START), far = (a, b, d) => (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) >= d * d;
+      if (all.every(clear) && all.slice(1).every(q => far(all[0], q, 2 * M + 2 * R + 4)) && spots.every(o => o.every(q => far(all[0], q, M + R + 4)))) men = all.map(([x, y]) => ({ x, y, alive: true, hits: 0 }));
+    }
+    if (obstacles && !men.length) continue;
     const p = [];
     for (let team = 0; team < players; team++) for (const o of spots) p.push({ x: o[team][0], y: o[team][1], vx: 0, vy: 0, team, alive: true });
-    return { round: 0, h: START, shape, ice, players, each: n, p };
+    return { round: 0, h: START, shape, ice, players, each: n, p, obstacles, men };
   }
 }
 
-export const copy = s => ({ ...s, p: s.p.map(p => ({ ...p })) });
+export const copy = s => ({ ...s, p: s.p.map(p => ({ ...p })), men: s.men.map(m => ({ ...m })) });
 export const alive = (s, team) => s.p.reduce((n, p) => n + (p.alive && p.team === team ? 1 : 0), 0);
 export const standing = s => Array.from({ length: s.players }, (_, t) => t).filter(t => alive(s, t));
 
@@ -110,6 +119,18 @@ export function step(s, dt = STEP, on) {
     moving = true;
     on?.('hit', { i, j, v, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
   }
+  /* obstacles stay put, so a penguin that meets one bounces straight off. The first hard hit cracks it, the second breaks it */
+  for (let i = 0; i < P.length; i++) if (P[i].alive) for (let m = 0; m < s.men.length; m++) {
+    const p = P[i], o = s.men[m], dx = p.x - o.x, dy = p.y - o.y, q = dx * dx + dy * dy;
+    if (!o.alive || q >= (R + M) * (R + M)) continue;
+    const d = Math.sqrt(q), nx = d ? dx / d : 1, ny = d ? dy / d : 0, v = p.vx * nx + p.vy * ny;
+    p.x = o.x + nx * (R + M); p.y = o.y + ny * (R + M);
+    if (v >= 0) continue;
+    p.vx -= (1 + BOUNCE) * v * nx; p.vy -= (1 + BOUNCE) * v * ny; moving = true;
+    if (-v >= HARD) o.hits++;
+    on?.('bump', { i, m, v: -v });
+  }
+  s.men.forEach((o, m) => { if (o.alive && o.hits > 1) { o.alive = false; on?.('smash', { m, x: o.x, y: o.y }); } });   // after everyone has bounced, so the order of the list doesn't matter
   sink(s, on);
   return moving;
 }
@@ -118,6 +139,7 @@ function sink(s, on) {
   s.p.forEach((p, i) => {
     if (p.alive && !onIce(p.x, p.y, s.h, s.ice)) { p.alive = false; on?.('fall', { i, x: p.x, y: p.y, vx: p.vx, vy: p.vy }); }
   });
+  s.men.forEach((o, m) => { if (o.alive && !onIce(o.x, o.y, s.h, s.ice)) { o.alive = false; on?.('topple', { m, x: o.x, y: o.y, vx: 0, vy: 0 }); } });
 }
 
 /* the edge breaks off, taking anyone standing on it */

@@ -1,5 +1,5 @@
 /* Everything on the canvas. World units come from physics.js; the camera leans back a little, so up-down is squashed. */
-import { R, SHRINK, START, random } from './physics.js';
+import { R, M, SHRINK, START, random } from './physics.js';
 import { iceberg, holeAt, onIce, CIRCLE } from './shapes.js';
 
 const TILT = 0.84, THICK = 11, DROP = 0.42, SWIM = 2.1;   // seconds to fall in, and until a swimmer is out of view
@@ -90,9 +90,27 @@ export function penguin(c, x, y, s, team, o = {}) {
   c.restore();
 }
 
+/* A small iceberg standing on the big one: the same outline and flat sides as the bergs on the horizon.
+   Its foot is round, at (x, y) with radius s pixels, because that is what the penguins bounce off. */
+const BERG = [[-0.98, -0.1], [-0.8, -0.72], [-0.52, -0.84], [-0.24, -1.62], [0.12, -1.76], [0.4, -1.04], [0.68, -0.9], [0.98, -0.1], [0.66, 0.44], [0.08, 0.64], [-0.56, 0.48]];
+const SHADED = [[[0.12, -1.76], [0.4, -1.04], [0.68, -0.9], [0.98, -0.1], [0.66, 0.44], [0.2, 0.62], [0.34, -0.5], [0.06, -1.0]], [[-0.52, -0.84], [-0.32, -0.38], [-0.46, 0.5], [-0.72, 0.28], [-0.62, -0.46]]];
+export function chunk(c, x, y, s, o = {}) {
+  const { lean = 0, night = false, look = 0, cracked = false } = o, [lit, dim, line, crack] = night ? ['#e9f0fc', '#7c97c8', '#5672a8', '#33507f'] : ['#f1fafd', '#96c6d8', '#69a9c1', '#2f7590'];
+  const path = p => { c.beginPath(); p.forEach(([u, v], i) => i ? c.lineTo(u * s, v * s) : c.moveTo(u * s, v * s)); c.closePath(); };
+  c.save(); c.translate(x, y); c.rotate(lean); c.scale(look % 2 ? -1 : 1, 1); c.lineJoin = 'round';
+  path(BERG); c.strokeStyle = line; c.lineWidth = 0.15 * s; c.stroke(); c.fillStyle = lit; c.fill();
+  c.fillStyle = dim; for (const p of SHADED) { path(p); c.fill(); }
+  if (cracked) {
+    c.strokeStyle = crack; c.lineWidth = 0.1 * s; c.lineCap = 'round'; c.beginPath();
+    for (const p of [[[-0.1, -1.66], [0.04, -1.22], [-0.2, -0.86], [0.08, -0.44], [-0.1, 0.02], [0.04, 0.3]], [[-0.2, -0.86], [-0.5, -0.6]], [[0.08, -0.44], [0.46, -0.24], [0.6, 0.06]]]) p.forEach(([u, v], i) => i ? c.lineTo(u * s, v * s) : c.moveTo(u * s, v * s));
+    c.stroke();
+  }
+  c.restore();
+}
+
 export class Scene {
   constructor(canvas) {
-    this.cv = canvas; this.c = canvas.getContext('2d'); this.night = false; this.bits = []; this.rings = []; this.swim = []; this.shake = 0;
+    this.cv = canvas; this.c = canvas.getContext('2d'); this.night = false; this.bits = []; this.rings = []; this.swim = []; this.rock = []; this.shake = 0;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
   /* how many pixels each world unit gets when the panels take this much of the top and bottom */
@@ -168,12 +186,20 @@ export class Scene {
   fallIn(p, i, o) {
     const hole = !!this.ice && Math.hypot(p.x, p.y) < holeAt(this.ice, this.h), ox = hole ? -p.x : p.x, oy = hole ? -p.y : p.y;   /* into a hole is towards its middle */
     const v = Math.hypot(p.vx, p.vy), l = Math.max(Math.abs(ox), Math.abs(oy)) || 1, ux = v > 8 ? p.vx / v : ox / l, uy = v > 8 ? p.vy / v : oy / l;
-    this.swim.push({ x: p.x, y: p.y, vx: ux * Math.max(20, v), vy: Math.max(-14, uy * Math.max(20, v)), ux, uy, t: 0, team: p.team, i, wet: false, hole, lean: o?.lean || 0 });
+    this.swim.push({ x: p.x, y: p.y, vx: ux * Math.max(20, v), vy: Math.max(-14, uy * Math.max(20, v)), ux, uy, t: 0, team: p.team, chunk: p.chunk, cracked: p.cracked, i, wet: false, hole, lean: o?.lean || 0 });
   }
-  clear() { this.bits = []; this.rings = []; this.swim = []; }
+  /* a chunk of ice breaks into bits that scatter over the ice and melt away */
+  smash(x, y) {
+    if (this.still) return;
+    for (let i = 0; i < 12; i++) { const a = (i + wobble(i + x)) / 12 * 6.3, v = 16 + wobble(i + y) * 30; this.bits.push({ x: x + Math.cos(a) * 4, y: y + Math.sin(a) * 4, z: 3 + wobble(i * 3) * 9, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 20 + wobble(i * 5) * 40, r: 2 + wobble(i * 7) * 2.4, t: 0, life: 1.1 + wobble(i) * 0.5, shard: true, turn: wobble(i * 2) * 6 }); }
+  }
+  /* a chunk of ice knocked by a penguin rocks for a moment */
+  knock(m, v) { this.rock[m] = Math.max(this.rock[m] || 0, Math.min(0.22, v / 400)); }
+  clear() { this.bits = []; this.rings = []; this.swim = []; this.rock = []; }
 
   tick(dt, onSplash) {
-    for (const b of this.bits) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.water) { b.vz -= 210 * dt; b.z += b.vz * dt; if (b.z < -THICK) b.t = 9; } else { b.vx *= 1 - 1.6 * dt; b.vy *= 1 - 1.6 * dt; } }
+    this.rock = this.rock.map(r => Math.max(0, (r || 0) - dt * 0.35));
+    for (const b of this.bits) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.water) { b.vz -= 210 * dt; b.z += b.vz * dt; if (b.z < -THICK) b.t = 9; } else if (b.shard) { b.vz -= 210 * dt; b.z += b.vz * dt; if (b.z < 0) { b.z = 0; b.vz *= -0.3; } b.vx *= 1 - 2.6 * dt; b.vy *= 1 - 2.6 * dt; } else { b.vx *= 1 - 1.6 * dt; b.vy *= 1 - 1.6 * dt; } }
     this.bits = this.bits.filter(b => b.t < b.life);
     for (const r of this.rings) r.t += dt; this.rings = this.rings.filter(r => r.t < 1.3);
     for (const s of this.swim) {
@@ -190,7 +216,9 @@ export class Scene {
   swimmer(s, t) {
     const x = this.X(s.x), k = this.k, base = this.Y(s.y) + THICK * k * 0.8;
     this.c.globalAlpha = Math.min(1, Math.max(0, (SWIM - s.t) * 4));
-    if (!s.wet) {                           /* tips over the edge, then drops faster and faster; no hop */
+    if (s.chunk) {                            /* a chunk of ice just slips under */
+      const q = Math.min(1, s.t / DROP); if (!s.wet) chunk(this.c, x, this.Y(s.y) + THICK * k * 0.9 * q * q, M * k, { look: s.i, cracked: s.cracked, lean: q * 0.35 * (Math.sign(s.ux) || 1), night: this.night });
+    } else if (!s.wet) {                    /* tips over the edge, then drops faster and faster; no hop */
       const q = s.t / DROP, side = Math.abs(s.ux) > 0.25 ? Math.sign(s.ux) : 0;
       penguin(this.c, x, this.Y(s.y) + R * k * 0.3 + THICK * k * 0.9 * q * q, R * k * 0.92, s.team, { lean: s.lean + side * q * 0.95, look: s.ux, lookY: s.uy, flap: 0.35, squash: side ? 0 : q * 0.2 });
     }
@@ -221,12 +249,13 @@ export class Scene {
     const behind = o => place(o) === 'behind', swim = this.swim.map(q => [q, place(q)]);
     const ring = r => { c.strokeStyle = P.wave; c.lineWidth = 2.5 * (1.3 - r.t); c.beginPath(); c.ellipse(this.X(r.x), this.Y(r.y) + THICK * k * 0.8, (8 + r.t * 30) * k, (8 + r.t * 30) * k * 0.4, 0, 0, 7); c.stroke(); };
     const bit = b => {
-      const x = this.X(b.x), y = this.Y(b.y) - b.z * k + (b.water ? THICK * k * 0.6 : THICK * k * Math.min(0.75, b.t * 2.5)), r = b.r * k; c.globalAlpha = Math.min(1, (b.life - b.t) * 2);
+      if (b.shard && !onIce(b.x, b.y, h, s.ice)) return;
+      const x = this.X(b.x), y = this.Y(b.y) - b.z * k + (b.shard ? 0 : b.water ? THICK * k * 0.6 : THICK * k * Math.min(0.75, b.t * 2.5)), r = b.r * k; c.globalAlpha = Math.min(1, (b.life - b.t) * 2);
       if (b.water) { c.fillStyle = '#e4fafc'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
-      else { c.save(); c.translate(x, y); c.rotate(b.turn); c.fillStyle = P.side[0]; c.beginPath(); c.moveTo(-r, r * 0.5); c.lineTo(-r * 0.5, -r * 0.7); c.lineTo(r * 0.7, -r * 0.6); c.lineTo(r, r * 0.4); c.lineTo(0, r * 0.8); c.fill(); c.fillStyle = P.ice[0]; c.beginPath(); c.moveTo(-r * 0.8, r * 0.1); c.lineTo(-r * 0.4, -r * 0.7); c.lineTo(r * 0.7, -r * 0.6); c.lineTo(r * 0.4, r * 0.1); c.fill(); c.restore(); }
+      else { c.save(); c.translate(x, y); c.rotate(b.turn); c.fillStyle = P.side[b.shard ? 1 : 0]; c.beginPath(); c.moveTo(-r, r * 0.5); c.lineTo(-r * 0.5, -r * 0.7); c.lineTo(r * 0.7, -r * 0.6); c.lineTo(r, r * 0.4); c.lineTo(0, r * 0.8); c.fill(); c.fillStyle = P.ice[0]; c.beginPath(); c.moveTo(-r * 0.8, r * 0.1); c.lineTo(-r * 0.4, -r * 0.7); c.lineTo(r * 0.7, -r * 0.6); c.lineTo(r * 0.4, r * 0.1); c.fill(); c.restore(); }
       c.globalAlpha = 1;
     };
-    const far = this.bits.map(behind);
+    const far = this.bits.map(b => !b.shard && behind(b));
     this.rings.forEach(ring); for (const [q, w] of swim) if (w === 'behind') this.swimmer(q, v.t); this.bits.filter((_, i) => far[i]).forEach(bit);
 
     /* the block of ice */
@@ -250,6 +279,7 @@ export class Scene {
     }
     /* standing room: the exact circle that bumps */
     const up = s.p.map((p, i) => ({ p, i })).filter(q => q.p.alive).sort((a, b) => a.p.y - b.p.y);
+    for (const o of s.men) if (o.alive) { c.fillStyle = P.shade; c.beginPath(); c.ellipse(this.X(o.x), this.Y(o.y), M * k, M * k * TILT, 0, 0, 7); c.fill(); }
     for (const { p, i } of up) {
       const x = this.X(p.x), y = this.Y(p.y), on = v.mine === p.team;
       c.fillStyle = P.shade; c.beginPath(); c.ellipse(x, y, R * k, R * k * TILT, 0, 0, 7); c.fill();
@@ -258,7 +288,10 @@ export class Scene {
       if (v.active === i) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.ellipse(x, y, R * k * 1.22, R * k * 1.22 * TILT, 0, 0, 7); c.stroke(); }
     }
     const aimOf = i => { const a = v.aims[s.p[i].team]; return a ? a[i % s.each] : null; };
+    const men = s.men.map((o, m) => ({ o, m })).filter(q => q.o.alive).sort((a, b) => a.o.y - b.o.y);
+    const stand = below => { while (men.length && men[0].o.y <= below) { const { o, m } = men.shift(); chunk(c, this.X(o.x), this.Y(o.y), M * k, { look: m, cracked: o.hits > 0, lean: this.still ? 0 : (this.rock[m] || 0) * 0.5 * Math.sin(v.t * 24), night: this.night }); } };
     for (const { p, i } of up) {
+      stand(p.y);
       const a = aimOf(i), m = v.spin[i] || {}, moving = Math.hypot(p.vx, p.vy);
       let lx = 0, ly = 0;
       if (moving > 1) { lx = p.vx / moving; ly = p.vy / moving; } else if (a && (a[0] || a[1])) { const l = Math.hypot(a[0], a[1]); lx = a[0] / l; ly = a[1] / l; }
@@ -267,6 +300,7 @@ export class Scene {
         look: lx, lookY: ly, lean: lx * fast * 0.32 + (m.wob || 0) * Math.sin(v.t * 26), flap: fast * 1.1 + (m.wob || 0), squash: idle + (m.wob || 0) * 0.25,
         blink: !this.still && (v.t + i * 1.31) % 4.3 < 0.13, hop: v.cheer === p.team && !this.still ? Math.abs(Math.sin(v.t * 6 + i)) * 7 * k : 0 });
     }
+    stand(Infinity);
     for (const { p, i } of up) { const a = aimOf(i); if (a && (a[0] || a[1])) this.arrow(p, a, p.team, v.grow ?? 1); }
     for (const [q, w] of swim) if (w === 'front') this.swimmer(q, v.t); this.bits.filter((_, i) => !far[i]).forEach(bit);
   }

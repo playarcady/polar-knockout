@@ -75,7 +75,10 @@ h2{margin:0 0 6px;font-size:29px;line-height:1.1;color:var(--ink)}
 .shape{padding:0;border:0;background:none;color:var(--ink);font:400 16px/1.2 "Lilita One","Arial Rounded MT Bold",system-ui,sans-serif;cursor:pointer}
 .shape canvas{position:static;display:block;width:100%;height:auto;aspect-ratio:22/18;margin-bottom:4px;border-radius:14px;background:linear-gradient(#62a9be,#3b7f9b);pointer-events:none}
 .shape:hover canvas{filter:brightness(1.07)}.shape[aria-pressed=true] canvas{box-shadow:0 0 0 3px var(--paper),0 0 0 6px var(--gold)}
-[data-for=cpu] .shapes{margin-bottom:4px}
+.switch{display:flex;align-items:center;justify-content:center;gap:12px;width:fit-content;min-height:44px;margin:-6px auto 8px;color:var(--ink);font:400 18px/1 "Lilita One","Arial Rounded MT Bold",system-ui,sans-serif;cursor:pointer}
+.switch input{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:50px;height:30px;margin:0;border-radius:15px;background:light-dark(#a9c3cd,#4a5b8c);cursor:pointer;transition:background .15s}
+.switch input::after{content:"";position:absolute;top:4px;left:4px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch input:checked{background:#2f9150}.switch input:checked::after{transform:translateX(20px)}
 [data-for]{margin-top:16px}[data-for] .or{margin:10px 0}
 .link{min-height:44px;margin-top:8px;padding:0 10px;border:0;background:none;color:inherit;font:inherit;font-size:15px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .x.back{left:6px;right:auto;padding:10px}.back svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
